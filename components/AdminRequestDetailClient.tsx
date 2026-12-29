@@ -4,6 +4,7 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
+import { useAdminHref } from "@/components/AdminBasePathContext";
 import { AdminContactMenu } from "@/components/AdminContactMenu";
 import {
   computeArrivalOnDepartureChange,
@@ -60,6 +61,7 @@ interface AdminRequestDetailClientProps {
   homeCountry?: RouteCountryOption;
   partnerCountries?: RouteCountryOption[];
   returnTo: string;
+  adminBasePath?: string;
 }
 
 export function AdminRequestDetailClient({
@@ -71,8 +73,10 @@ export function AdminRequestDetailClient({
   homeCountry = HOME_COUNTRY,
   partnerCountries = [],
   returnTo,
+  adminBasePath,
 }: AdminRequestDetailClientProps) {
   const router = useRouter();
+  const adminHref = useAdminHref(adminBasePath);
 
   const [reqData, setReqData] = useState(initialRequest);
   const [shipmentsList, setShipmentsList] = useState(initialShipments);
@@ -485,7 +489,11 @@ export function AdminRequestDetailClient({
         <nav aria-label="Breadcrumb" className="text-xs text-[#4B616E]">
           <ol className="flex flex-wrap items-center gap-1.5">
             <li>
-              <Link href="/admin" className="hover:text-[#142D3B] hover:underline">
+              <Link
+                href={adminHref()}
+                prefetch={false}
+                className="hover:text-[#142D3B] hover:underline"
+              >
                 Overview
               </Link>
             </li>
@@ -528,7 +536,8 @@ export function AdminRequestDetailClient({
 
           {activeShipment ? (
             <Link
-              href={`/admin/shipments/${activeShipment.id}`}
+              href={adminHref(`/shipments/${activeShipment.id}`)}
+              prefetch={false}
               className="rounded-md bg-[#AC402A] px-4 py-2 text-sm font-semibold text-white hover:bg-[#913421]"
             >
               Open shipment ({activeShipment.referenceCode})
@@ -552,7 +561,8 @@ export function AdminRequestDetailClient({
             ({createdShipmentBanner.remainingAfterKg} kg left on trip).
           </div>
           <Link
-            href={`/admin/shipments/${createdShipmentBanner.shipment.id}`}
+            href={adminHref(`/shipments/${createdShipmentBanner.shipment.id}`)}
+            prefetch={false}
             className="rounded-md bg-[#065F46] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#054c38]"
           >
             Open shipment
@@ -868,7 +878,8 @@ export function AdminRequestDetailClient({
                   </p>
                   <div className="mt-1 flex flex-wrap items-center gap-2">
                     <Link
-                      href={`/admin/shipments/${activeShipment.id}`}
+                      href={adminHref(`/shipments/${activeShipment.id}`)}
+                      prefetch={false}
                       className="tabular-nums font-mono text-lg font-semibold text-[#AC402A] underline"
                     >
                       {activeShipment.referenceCode}
@@ -877,7 +888,8 @@ export function AdminRequestDetailClient({
                   </div>
                 </div>
                 <Link
-                  href={`/admin/shipments/${activeShipment.id}`}
+                  href={adminHref(`/shipments/${activeShipment.id}`)}
+                  prefetch={false}
                   className="rounded-md bg-[#AC402A] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#913421]"
                 >
                   Open shipment
@@ -909,7 +921,8 @@ export function AdminRequestDetailClient({
                 Assigned trip:{" "}
                 {activeShipment.tripId ? (
                   <Link
-                    href={`/admin/trips/${activeShipment.tripId}`}
+                    href={adminHref(`/trips/${activeShipment.tripId}`)}
+                    prefetch={false}
                     className="font-mono font-semibold text-[#AC402A] underline"
                   >
                     {activeShipment.tripRefSnapshot}
@@ -1005,7 +1018,8 @@ export function AdminRequestDetailClient({
                     {canceledHistory.map((c) => (
                       <li key={c.id} className="tabular-nums">
                         <Link
-                          href={`/admin/shipments/${c.id}`}
+                          href={adminHref(`/shipments/${c.id}`)}
+                          prefetch={false}
                           className="font-mono font-semibold text-[#142D3B] underline"
                         >
                           {c.referenceCode}
@@ -1099,7 +1113,8 @@ export function AdminRequestDetailClient({
                     <div>
                       <div className="flex flex-wrap items-center gap-2">
                         <Link
-                          href={`/admin/trips/${selectedTripItem.trip.id}`}
+                          href={adminHref(`/trips/${selectedTripItem.trip.id}`)}
+                          prefetch={false}
                           className="tabular-nums font-mono text-lg font-semibold text-[#AC402A] underline"
                         >
                           {selectedTripItem.trip.referenceCode}
@@ -1219,7 +1234,8 @@ export function AdminRequestDetailClient({
                     <span key={c.id}>
                       {idx > 0 ? ", " : ""}
                       <Link
-                        href={`/admin/shipments/${c.id}`}
+                        href={adminHref(`/shipments/${c.id}`)}
+                        prefetch={false}
                         className="font-mono font-semibold text-[#142D3B] underline"
                       >
                         {c.referenceCode}

@@ -1,28 +1,28 @@
-import { connection } from "next/server";
 import { Suspense } from "react";
 import { AdminOverviewClient } from "@/components/AdminOverviewClient";
 import { AdminShell } from "@/components/AdminShell";
 import { db } from "@/db";
 import type { Shipment } from "@/db/schema";
-import { requireActiveProfile } from "@/lib/auth/session";
+import { requireAdminPage } from "@/lib/auth/session";
 import {
   getAdminOverviewQueueData,
   type WorkQueueItem,
 } from "@/lib/domain/admin-queue";
 
-async function AdminOverviewContent() {
-  await connection();
-  const { profile } = await requireActiveProfile({
-    roles: ["admin"],
-    nextPath: "/admin",
-  });
+async function AdminOverviewContent({
+  params,
+}: {
+  params: Promise<{ portal: string }>;
+}) {
+  const { portal } = await params;
+  const { profile, adminBasePath } = await requireAdminPage(portal);
 
   let items: WorkQueueItem[] = [];
   let manualShipments: Shipment[] = [];
   let loadError = false;
 
   try {
-    const queueData = await getAdminOverviewQueueData(db);
+    const queueData = await getAdminOverviewQueueData(db, adminBasePath);
     items = queueData.items;
     manualShipments = queueData.manualShipments;
   } catch {
@@ -30,26 +30,32 @@ async function AdminOverviewContent() {
   }
 
   return (
-    <AdminShell profile={profile}>
+    <AdminShell
+      profile={{
+        fullName: profile.fullName,
+        username: profile.username,
+        email: profile.email,
+      }}
+      adminBasePath={adminBasePath}
+    >
       <AdminOverviewClient
         initialItems={items}
         manualShipments={manualShipments}
         loadError={loadError}
+        adminBasePath={adminBasePath}
       />
     </AdminShell>
   );
 }
 
-export default function AdminOverviewPage() {
+export default function AdminOverviewPage({
+  params,
+}: {
+  params: Promise<{ portal: string }>;
+}) {
   return (
-    <Suspense
-      fallback={
-        <div className="flex min-h-screen items-center justify-center bg-canvas-ops text-sm text-ink-muted">
-          Loading overview…
-        </div>
-      }
-    >
-      <AdminOverviewContent />
+    <Suspense fallback={null}>
+      <AdminOverviewContent params={params} />
     </Suspense>
   );
 }

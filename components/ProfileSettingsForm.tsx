@@ -11,7 +11,25 @@ import {
 } from "@/components/ui/primitives";
 import type { Profile } from "@/db/schema";
 
-export function ProfileSettingsForm({ profile }: { profile: Profile }) {
+export type EditableProfileView = Pick<
+  Profile,
+  | "email"
+  | "role"
+  | "username"
+  | "fullName"
+  | "phoneCode"
+  | "phoneNumber"
+  | "whatsappSameAsPhone"
+  | "whatsappCode"
+  | "whatsappNumber"
+  | "wechatId"
+>;
+
+export function ProfileSettingsForm({
+  profile,
+}: {
+  profile: EditableProfileView;
+}) {
   const router = useRouter();
   const [username, setUsername] = useState(profile.username);
   const [fullName, setFullName] = useState(profile.fullName);

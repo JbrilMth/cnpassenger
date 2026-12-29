@@ -169,9 +169,12 @@ function makeShipment(overrides: Partial<Shipment> = {}): Shipment {
   };
 }
 
+const TEST_ADMIN_BASE = "/cn0123456789abcdef0123456789abcdef";
+
 describe("Admin overview work queue & counts consistency", () => {
   it("returns zero counts and empty items when caught up", () => {
     const queue = buildAdminWorkQueue({
+      adminBasePath: TEST_ADMIN_BASE,
       exchanges: [],
       requestsWithCustomer: [],
       tripsWithTraveler: [],
@@ -212,6 +215,7 @@ describe("Admin overview work queue & counts consistency", () => {
     });
 
     const queue = buildAdminWorkQueue({
+      adminBasePath: TEST_ADMIN_BASE,
       exchanges: [newer, contacted, older],
       requestsWithCustomer: [],
       tripsWithTraveler: [],
@@ -246,6 +250,7 @@ describe("Admin overview work queue & counts consistency", () => {
 
     // 1. Before assignment -> Unmatched requests = 1, Next action = Open & match
     const beforeAssign = buildAdminWorkQueue({
+      adminBasePath: TEST_ADMIN_BASE,
       exchanges: [],
       requestsWithCustomer: [{ request: req, customer }],
       tripsWithTraveler: [{ trip, traveler }],
@@ -258,6 +263,7 @@ describe("Admin overview work queue & counts consistency", () => {
         requestId: req.id,
         requestStatus: req.status,
         activeShipment: null,
+        adminBasePath: TEST_ADMIN_BASE,
       })
     ).toMatchObject({ kind: "open_match", label: "Open & match" });
 
@@ -265,6 +271,7 @@ describe("Admin overview work queue & counts consistency", () => {
     //    but leaves Unmatched requests and switches next action to Open shipment
     const activeShipment = makeShipment({ stage: "assigned" });
     const afterAssign = buildAdminWorkQueue({
+      adminBasePath: TEST_ADMIN_BASE,
       exchanges: [],
       requestsWithCustomer: [{ request: req, customer }],
       tripsWithTraveler: [{ trip, traveler }],
@@ -280,11 +287,12 @@ describe("Admin overview work queue & counts consistency", () => {
         requestId: req.id,
         requestStatus: req.status,
         activeShipment,
+        adminBasePath: TEST_ADMIN_BASE,
       })
     ).toEqual({
       kind: "open_shipment",
       label: "Open shipment",
-      href: "/admin/shipments/shp-1",
+      href: `${TEST_ADMIN_BASE}/shipments/shp-1`,
     });
 
     // 3. Canceled before pickup -> returns to Unmatched requests & Open & match
@@ -293,6 +301,7 @@ describe("Admin overview work queue & counts consistency", () => {
       canceledAt: T3,
     });
     const afterCancel = buildAdminWorkQueue({
+      adminBasePath: TEST_ADMIN_BASE,
       exchanges: [],
       requestsWithCustomer: [{ request: req, customer }],
       tripsWithTraveler: [{ trip, traveler }],
@@ -417,18 +426,15 @@ describe("Reference lookup & authorization", () => {
   it("blocks non-admin callers on GET /api/admin/lookup and GET /api/admin/shipments/[id]", async () => {
     vi.resetModules();
     vi.doMock("@/lib/auth/session", () => ({
-      requireApiRole: vi.fn(async (roles: string[]) => {
-        expect(roles).toEqual(["admin"]);
-        return {
-          ok: false,
-          response: new Response(
-            JSON.stringify({
-              error: "You do not have permission for this resource.",
-            }),
-            { status: 403 }
-          ),
-        };
-      }),
+      requireAdminApi: vi.fn(async () => ({
+        ok: false,
+        response: new Response(
+          JSON.stringify({
+            error: "You do not have permission for this resource.",
+          }),
+          { status: 403 }
+        ),
+      })),
     }));
 
     const lookupRoute = await import("@/app/api/admin/lookup/route");
@@ -477,7 +483,7 @@ describe("Rendered admin views (isolated SSR HTML checks)", () => {
   it("renders AdminShell layout, empty overview, populated work queue, and delivery matching states", async () => {
     vi.resetModules();
     vi.doMock("next/navigation", () => ({
-      usePathname: () => "/admin",
+      usePathname: () => TEST_ADMIN_BASE,
       useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
       useSearchParams: () => new URLSearchParams(),
     }));
@@ -505,15 +511,17 @@ describe("Rendered admin views (isolated SSR HTML checks)", () => {
     // 1. Empty overview inside AdminShell
     const ShellComp = AdminShell as React.ComponentType<{
       profile: Profile;
+      adminBasePath: string;
       children?: React.ReactNode;
     }>;
     const emptyHtml = renderToStaticMarkup(
       React.createElement(
         ShellComp,
-        { profile: adminProfile },
+        { profile: adminProfile, adminBasePath: TEST_ADMIN_BASE },
         React.createElement(AdminOverviewClient, {
           initialItems: [],
           manualShipments: [],
+          adminBasePath: TEST_ADMIN_BASE,
         })
       )
     );
@@ -553,6 +561,7 @@ describe("Rendered admin views (isolated SSR HTML checks)", () => {
       requestId: "rd-other",
     });
     const queue = buildAdminWorkQueue({
+      adminBasePath: TEST_ADMIN_BASE,
       exchanges: [ex],
       requestsWithCustomer: [{ request: rd, customer: cust }],
       tripsWithTraveler: [{ trip: ewt, traveler: trav }],
@@ -563,6 +572,7 @@ describe("Rendered admin views (isolated SSR HTML checks)", () => {
       React.createElement(AdminOverviewClient, {
         initialItems: queue.items,
         manualShipments: [],
+        adminBasePath: TEST_ADMIN_BASE,
       })
     );
     expect(populatedOverviewHtml).toContain("Request or route");
@@ -612,7 +622,8 @@ describe("Rendered admin views (isolated SSR HTML checks)", () => {
           canceledCount: 0,
           affectedShipmentRefs: [],
         },
-        returnTo: "/admin/requests",
+        returnTo: `${TEST_ADMIN_BASE}/requests`,
+        adminBasePath: TEST_ADMIN_BASE,
       })
     );
     expect(unmatchedReqHtml).toContain("Contact customer");
@@ -645,10 +656,11 @@ describe("Rendered admin views (isolated SSR HTML checks)", () => {
           canceledCount: 0,
           affectedShipmentRefs: ["SHP-0001"],
         },
-        returnTo: "/admin/requests",
+        returnTo: `${TEST_ADMIN_BASE}/requests`,
+        adminBasePath: TEST_ADMIN_BASE,
       })
     );
-    expect(assignedReqHtml).toContain("/admin/shipments/shp-active");
+    expect(assignedReqHtml).toContain(`${TEST_ADMIN_BASE}/shipments/shp-active`);
     expect(assignedReqHtml).toContain("Open shipment");
     expect(assignedReqHtml).not.toContain("Confirm assignment");
 

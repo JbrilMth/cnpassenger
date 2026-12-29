@@ -8,6 +8,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { useAdminHref } from "@/components/AdminBasePathContext";
 import { CopyButton } from "@/components/CopyButton";
 import { ExchangeStatusBadge } from "@/components/StatusBadge";
 import type {
@@ -44,11 +45,15 @@ function formatFullTimestamp(value: Date | string | null): string {
 
 export function AdminCurrencyExchangeDetailClient({
   initialRequest,
-  returnTo = "/admin/currency-exchange",
+  returnTo,
+  adminBasePath,
 }: {
   initialRequest: CurrencyExchangeRequest;
   returnTo?: string;
+  adminBasePath?: string;
 }) {
+  const adminHref = useAdminHref(adminBasePath);
+  const resolvedReturnTo = returnTo ?? adminHref("/currency-exchange");
   const [req, setReq] = useState<CurrencyExchangeRequest>(initialRequest);
   const [status, setStatus] = useState<CurrencyExchangeStatus>(
     initialRequest.status
@@ -139,14 +144,19 @@ export function AdminCurrencyExchangeDetailClient({
         <nav aria-label="Breadcrumb" className="text-xs text-[#4B616E]">
           <ol className="flex flex-wrap items-center gap-1.5">
             <li>
-              <Link href="/admin" className="hover:text-[#142D3B] hover:underline">
+              <Link
+                href={adminHref()}
+                prefetch={false}
+                className="hover:text-[#142D3B] hover:underline"
+              >
                 Overview
               </Link>
             </li>
             <li aria-hidden="true">/</li>
             <li>
               <Link
-                href={returnTo}
+                href={resolvedReturnTo}
+                prefetch={false}
                 className="hover:text-[#142D3B] hover:underline"
               >
                 Currency exchange

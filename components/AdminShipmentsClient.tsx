@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import { useAdminHref } from "@/components/AdminBasePathContext";
 import { ScrollSaveLink } from "@/components/AdminFilterBar";
 import {
   AdminRowMenu,
@@ -16,11 +17,14 @@ import { formatDecimalDisplay, formatRmb } from "@/lib/domain/format";
 export function AdminShipmentsClient({
   initialShipments,
   returnTo,
+  adminBasePath,
 }: {
   initialShipments: Shipment[];
   returnTo: string;
+  adminBasePath?: string;
 }) {
   const router = useRouter();
+  const adminHref = useAdminHref(adminBasePath);
   const [list, setList] = useState(initialShipments);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [confirmCancelId, setConfirmCancelId] = useState<string | null>(null);
@@ -152,7 +156,7 @@ export function AdminShipmentsClient({
           </thead>
           <tbody className="divide-y divide-border">
             {list.map((s) => {
-              const detailHref = `/admin/shipments/${s.id}?returnTo=${encodeURIComponent(returnTo)}`;
+              const detailHref = `${adminHref(`/shipments/${s.id}`)}?returnTo=${encodeURIComponent(returnTo)}`;
               const menuItems = buildRowMenuItems(s);
               return (
                 <tr
@@ -195,7 +199,8 @@ export function AdminShipmentsClient({
                     <div className="flex flex-col gap-0.5">
                       {s.requestId ? (
                         <Link
-                          href={`/admin/requests/${s.requestId}`}
+                          href={adminHref(`/requests/${s.requestId}`)}
+                          prefetch={false}
                           className="font-mono font-semibold text-ink underline hover:text-accent"
                         >
                           {s.requestRefSnapshot}
@@ -207,7 +212,8 @@ export function AdminShipmentsClient({
                       )}
                       {s.tripId ? (
                         <Link
-                          href={`/admin/trips/${s.tripId}`}
+                          href={adminHref(`/trips/${s.tripId}`)}
+                          prefetch={false}
                           className="font-mono text-ink-muted underline hover:text-accent"
                         >
                           {s.tripRefSnapshot}
@@ -249,7 +255,7 @@ export function AdminShipmentsClient({
       {/* Mobile compact cards */}
       <div className="space-y-3 md:hidden">
         {list.map((s) => {
-          const detailHref = `/admin/shipments/${s.id}?returnTo=${encodeURIComponent(returnTo)}`;
+          const detailHref = `${adminHref(`/shipments/${s.id}`)}?returnTo=${encodeURIComponent(returnTo)}`;
           return (
             <div
               key={s.id}

@@ -1,28 +1,33 @@
 import { asc, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { currencies } from "@/db/schema";
-import { requireApiRole } from "@/lib/auth/session";
+import { requireAdminApi } from "@/lib/auth/session";
 import {
   BASE_CURRENCY_CODE,
   ISO_CURRENCIES_BY_CODE,
 } from "@/lib/constants/currencies";
+import { handleUnexpectedApiError } from "@/lib/http/error-redaction";
 import { jsonError, jsonNoStore } from "@/lib/http/responses";
 import { adminCreateCurrencySchema } from "@/lib/validation/schemas";
 
 export async function GET() {
-  const auth = await requireApiRole(["admin"]);
+  const auth = await requireAdminApi();
   if (!auth.ok) return auth.response;
 
-  const rows = await db
-    .select()
-    .from(currencies)
-    .orderBy(desc(currencies.isBase), asc(currencies.name));
+  try {
+    const rows = await db
+      .select()
+      .from(currencies)
+      .orderBy(desc(currencies.isBase), asc(currencies.name));
 
-  return jsonNoStore({ currencies: rows });
+    return jsonNoStore({ currencies: rows });
+  } catch (err) {
+    return handleUnexpectedApiError("api/admin/currencies:GET", err);
+  }
 }
 
 export async function POST(request: Request) {
-  const auth = await requireApiRole(["admin"]);
+  const auth = await requireAdminApi();
   if (!auth.ok) return auth.response;
 
   let body: unknown;
@@ -53,31 +58,35 @@ export async function POST(request: Request) {
     return jsonError("Unknown ISO-4217 currency code.", 400);
   }
 
-  const [existing] = await db
-    .select()
-    .from(currencies)
-    .where(eq(currencies.code, code))
-    .limit(1);
+  try {
+    const [existing] = await db
+      .select()
+      .from(currencies)
+      .where(eq(currencies.code, code))
+      .limit(1);
 
-  if (existing) {
-    return jsonError(
-      `${existing.displayLabel} is already in your currency list.`,
-      409,
-      { code: "DUPLICATE_CURRENCY" }
-    );
+    if (existing) {
+      return jsonError(
+        `${existing.displayLabel} is already in your currency list.`,
+        409,
+        { code: "DUPLICATE_CURRENCY" }
+      );
+    }
+
+    const [created] = await db
+      .insert(currencies)
+      .values({
+        code: official.code,
+        name: official.name,
+        shortLabel: official.shortLabel,
+        displayLabel: official.displayLabel,
+        isBase: false,
+        enabled: parsed.data.enabled,
+      })
+      .returning();
+
+    return jsonNoStore({ currency: created }, { status: 201 });
+  } catch (err) {
+    return handleUnexpectedApiError("api/admin/currencies:POST", err);
   }
-
-  const [created] = await db
-    .insert(currencies)
-    .values({
-      code: official.code,
-      name: official.name,
-      shortLabel: official.shortLabel,
-      displayLabel: official.displayLabel,
-      isBase: false,
-      enabled: parsed.data.enabled,
-    })
-    .returning();
-
-  return jsonNoStore({ currency: created }, { status: 201 });
 }

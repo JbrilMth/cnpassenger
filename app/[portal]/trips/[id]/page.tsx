@@ -5,7 +5,8 @@ import { AdminShell } from "@/components/AdminShell";
 import { AdminTripDetailClient } from "@/components/AdminTripDetailClient";
 import { db } from "@/db";
 import { profiles, shipments, trips } from "@/db/schema";
-import { requireActiveProfile } from "@/lib/auth/session";
+import { requireAdminPage } from "@/lib/auth/session";
+import { sanitizeAdminReturnTo } from "@/lib/config/admin-href";
 import { getActiveRouteCountries } from "@/lib/domain/routes";
 import { getDeleteImpact } from "@/lib/domain/shipments";
 
@@ -16,15 +17,12 @@ async function AdminTripDetailContent({
   params,
   searchParams,
 }: {
-  params: Promise<{ id: string }>;
+  params: Promise<{ portal: string; id: string }>;
   searchParams: Promise<{ returnTo?: string }>;
 }) {
-  const { id } = await params;
+  const { portal, id } = await params;
   const sp = await searchParams;
-  const { profile } = await requireActiveProfile({
-    roles: ["admin"],
-    nextPath: `/admin/trips/${id}`,
-  });
+  const { profile, adminBasePath } = await requireAdminPage(portal);
 
   if (!UUID_REGEX.test(id)) notFound();
 
@@ -47,13 +45,21 @@ async function AdminTripDetailContent({
     getActiveRouteCountries(db),
   ]);
 
-  const safeReturnTo =
-    sp.returnTo && sp.returnTo.startsWith("/admin")
-      ? sp.returnTo
-      : "/admin/trips";
+  const safeReturnTo = sanitizeAdminReturnTo(
+    sp.returnTo,
+    adminBasePath,
+    "/trips"
+  );
 
   return (
-    <AdminShell profile={profile}>
+    <AdminShell
+      profile={{
+        fullName: profile.fullName,
+        username: profile.username,
+        email: profile.email,
+      }}
+      adminBasePath={adminBasePath}
+    >
       <AdminTripDetailClient
         initialTrip={row.trip}
         traveler={row.traveler}
@@ -62,6 +68,7 @@ async function AdminTripDetailContent({
         homeCountry={activeCountries.home}
         partnerCountries={activeCountries.partners}
         returnTo={safeReturnTo}
+        adminBasePath={adminBasePath}
       />
     </AdminShell>
   );
@@ -71,17 +78,11 @@ export default function AdminTripDetailPage({
   params,
   searchParams,
 }: {
-  params: Promise<{ id: string }>;
+  params: Promise<{ portal: string; id: string }>;
   searchParams: Promise<{ returnTo?: string }>;
 }) {
   return (
-    <Suspense
-      fallback={
-        <div className="flex min-h-screen items-center justify-center bg-canvas-ops text-sm text-[#4B616E]">
-          Loading trip workspace…
-        </div>
-      }
-    >
+    <Suspense fallback={null}>
       <AdminTripDetailContent params={params} searchParams={searchParams} />
     </Suspense>
   );

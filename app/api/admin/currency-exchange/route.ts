@@ -1,12 +1,13 @@
 import { and, desc, eq, ilike, or } from "drizzle-orm";
 import { db } from "@/db";
 import { currencyExchangeRequests } from "@/db/schema";
-import { requireApiRole } from "@/lib/auth/session";
+import { requireAdminApi } from "@/lib/auth/session";
+import { handleUnexpectedApiError } from "@/lib/http/error-redaction";
 import { jsonNoStore } from "@/lib/http/responses";
 import { exchangeStatusSchema } from "@/lib/validation/schemas";
 
 export async function GET(request: Request) {
-  const auth = await requireApiRole(["admin"]);
+  const auth = await requireAdminApi();
   if (!auth.ok) return auth.response;
 
   const { searchParams } = new URL(request.url);
@@ -49,11 +50,15 @@ export async function GET(request: Request) {
     );
   }
 
-  const rows = await db
-    .select()
-    .from(currencyExchangeRequests)
-    .where(conditions.length > 0 ? and(...conditions) : undefined)
-    .orderBy(desc(currencyExchangeRequests.createdAt));
+  try {
+    const rows = await db
+      .select()
+      .from(currencyExchangeRequests)
+      .where(conditions.length > 0 ? and(...conditions) : undefined)
+      .orderBy(desc(currencyExchangeRequests.createdAt));
 
-  return jsonNoStore({ requests: rows });
+    return jsonNoStore({ requests: rows });
+  } catch (err) {
+    return handleUnexpectedApiError("api/admin/currency-exchange:GET", err);
+  }
 }

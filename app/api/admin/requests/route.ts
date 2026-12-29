@@ -1,8 +1,9 @@
 import { and, desc, eq, ilike, inArray, or } from "drizzle-orm";
 import { db } from "@/db";
 import { profiles, requests, shipments } from "@/db/schema";
-import { requireApiRole } from "@/lib/auth/session";
+import { requireAdminApi } from "@/lib/auth/session";
 import { createRequestRecord, DomainError } from "@/lib/domain/shipments";
+import { handleUnexpectedApiError } from "@/lib/http/error-redaction";
 import { jsonError, jsonNoStore } from "@/lib/http/responses";
 import {
   applicationStatusSchema,
@@ -16,7 +17,7 @@ const adminRequestCreateSchema = requestCreateSchema.extend({
 });
 
 export async function GET(request: Request) {
-  const auth = await requireApiRole(["admin"]);
+  const auth = await requireAdminApi();
   if (!auth.ok) return auth.response;
 
   const { searchParams } = new URL(request.url);
@@ -55,44 +56,48 @@ export async function GET(request: Request) {
     );
   }
 
-  const rows = await db
-    .select({
-      request: requests,
-      customer: profiles,
-    })
-    .from(requests)
-    .innerJoin(profiles, eq(requests.customerProfileId, profiles.id))
-    .where(conditions.length > 0 ? and(...conditions) : undefined)
-    .orderBy(desc(requests.createdAt));
+  try {
+    const rows = await db
+      .select({
+        request: requests,
+        customer: profiles,
+      })
+      .from(requests)
+      .innerJoin(profiles, eq(requests.customerProfileId, profiles.id))
+      .where(conditions.length > 0 ? and(...conditions) : undefined)
+      .orderBy(desc(requests.createdAt));
 
-  const reqIds = rows.map((r) => r.request.id);
-  const activeShipments =
-    reqIds.length > 0
-      ? await db
-          .select()
-          .from(shipments)
-          .where(
-            and(
-              inArray(shipments.requestId, reqIds),
-              inArray(shipments.stage, ["assigned", "picked_up", "delivered"])
+    const reqIds = rows.map((r) => r.request.id);
+    const activeShipments =
+      reqIds.length > 0
+        ? await db
+            .select()
+            .from(shipments)
+            .where(
+              and(
+                inArray(shipments.requestId, reqIds),
+                inArray(shipments.stage, ["assigned", "picked_up", "delivered"])
+              )
             )
-          )
-      : [];
+        : [];
 
-  const activeByRequestId = new Map(
-    activeShipments.map((s) => [s.requestId, s])
-  );
+    const activeByRequestId = new Map(
+      activeShipments.map((s) => [s.requestId, s])
+    );
 
-  return jsonNoStore({
-    requests: rows.map((r) => ({
-      ...r,
-      activeShipment: activeByRequestId.get(r.request.id) ?? null,
-    })),
-  });
+    return jsonNoStore({
+      requests: rows.map((r) => ({
+        ...r,
+        activeShipment: activeByRequestId.get(r.request.id) ?? null,
+      })),
+    });
+  } catch (err) {
+    return handleUnexpectedApiError("api/admin/requests:GET", err);
+  }
 }
 
 export async function POST(request: Request) {
-  const auth = await requireApiRole(["admin"]);
+  const auth = await requireAdminApi();
   if (!auth.ok) return auth.response;
 
   let body: unknown;
@@ -149,6 +154,6 @@ export async function POST(request: Request) {
         fieldErrors: err.fieldErrors,
       });
     }
-    throw err;
+    return handleUnexpectedApiError("api/admin/requests:POST", err);
   }
 }

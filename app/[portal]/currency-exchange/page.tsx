@@ -1,5 +1,4 @@
 import { and, asc, desc, eq, ilike, or } from "drizzle-orm";
-import { connection } from "next/server";
 import { Suspense } from "react";
 import { AdminCurrencyExchangeClient } from "@/components/AdminCurrencyExchangeClient";
 import {
@@ -9,12 +8,15 @@ import {
 import { AdminShell } from "@/components/AdminShell";
 import { db } from "@/db";
 import { currencies, currencyExchangeRequests } from "@/db/schema";
-import { requireActiveProfile } from "@/lib/auth/session";
+import { requireAdminPage } from "@/lib/auth/session";
+import { buildAdminHref } from "@/lib/config/admin-href";
 import { exchangeStatusSchema } from "@/lib/validation/schemas";
 
 async function AdminCurrencyExchangeContent({
+  params,
   searchParams,
 }: {
+  params: Promise<{ portal: string }>;
   searchParams: Promise<{
     q?: string;
     status?: string;
@@ -22,11 +24,8 @@ async function AdminCurrencyExchangeContent({
     page?: string;
   }>;
 }) {
-  await connection();
-  const { profile } = await requireActiveProfile({
-    roles: ["admin"],
-    nextPath: "/admin/currency-exchange",
-  });
+  const { portal } = await params;
+  const { profile, adminBasePath } = await requireAdminPage(portal);
 
   const sp = await searchParams;
   const q = sp.q?.trim() || "";
@@ -92,6 +91,7 @@ async function AdminCurrencyExchangeContent({
   }
 
   const pagination = paginateList(filteredRequests, sp.page);
+  const exchangeBase = buildAdminHref(adminBasePath, "/currency-exchange");
 
   const currentQuery = new URLSearchParams();
   if (q) currentQuery.set("q", q);
@@ -99,8 +99,8 @@ async function AdminCurrencyExchangeContent({
   if (direction) currentQuery.set("direction", direction);
   if (pagination.page > 1) currentQuery.set("page", String(pagination.page));
   const returnTo = currentQuery.toString()
-    ? `/admin/currency-exchange?${currentQuery.toString()}`
-    : "/admin/currency-exchange";
+    ? `${exchangeBase}?${currentQuery.toString()}`
+    : exchangeBase;
 
   const statusCounts = {
     New: allRequestsForCounts.filter((r) => r.status === "New").length,
@@ -111,7 +111,14 @@ async function AdminCurrencyExchangeContent({
   };
 
   return (
-    <AdminShell profile={profile}>
+    <AdminShell
+      profile={{
+        fullName: profile.fullName,
+        username: profile.username,
+        email: profile.email,
+      }}
+      adminBasePath={adminBasePath}
+    >
       <div className="space-y-6">
         <AdminCurrencyExchangeClient
           key={returnTo}
@@ -122,9 +129,10 @@ async function AdminCurrencyExchangeContent({
           totalFilteredCount={filteredRequests.length}
           returnTo={returnTo}
           loadError={loadError}
+          adminBasePath={adminBasePath}
         />
         <AdminPaginationBar
-          basePath="/admin/currency-exchange"
+          basePath={exchangeBase}
           queryParams={{ q, status, direction }}
           page={pagination.page}
           totalPages={pagination.totalPages}
@@ -138,8 +146,10 @@ async function AdminCurrencyExchangeContent({
 }
 
 export default function AdminCurrencyExchangePage({
+  params,
   searchParams,
 }: {
+  params: Promise<{ portal: string }>;
   searchParams: Promise<{
     q?: string;
     status?: string;
@@ -148,14 +158,11 @@ export default function AdminCurrencyExchangePage({
   }>;
 }) {
   return (
-    <Suspense
-      fallback={
-        <div className="flex min-h-screen items-center justify-center bg-canvas-ops text-sm text-ink-muted">
-          Loading currency exchange workspace…
-        </div>
-      }
-    >
-      <AdminCurrencyExchangeContent searchParams={searchParams} />
+    <Suspense fallback={null}>
+      <AdminCurrencyExchangeContent
+        params={params}
+        searchParams={searchParams}
+      />
     </Suspense>
   );
 }

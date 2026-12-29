@@ -5,7 +5,8 @@ import { AdminRequestDetailClient } from "@/components/AdminRequestDetailClient"
 import { AdminShell } from "@/components/AdminShell";
 import { db } from "@/db";
 import { profiles, requests, shipments } from "@/db/schema";
-import { requireActiveProfile } from "@/lib/auth/session";
+import { requireAdminPage } from "@/lib/auth/session";
+import { sanitizeAdminReturnTo } from "@/lib/config/admin-href";
 import { getActiveRouteCountries } from "@/lib/domain/routes";
 import {
   getDeleteImpact,
@@ -19,16 +20,12 @@ async function AdminRequestDetailContent({
   params,
   searchParams,
 }: {
-  params: Promise<{ id: string }>;
+  params: Promise<{ portal: string; id: string }>;
   searchParams: Promise<{ returnTo?: string }>;
 }) {
-  const { id } = await params;
+  const { portal, id } = await params;
   const sp = await searchParams;
-
-  const { profile } = await requireActiveProfile({
-    roles: ["admin"],
-    nextPath: `/admin/requests/${id}`,
-  });
+  const { profile, adminBasePath } = await requireAdminPage(portal);
 
   if (!UUID_REGEX.test(id)) notFound();
 
@@ -53,13 +50,21 @@ async function AdminRequestDetailContent({
       getActiveRouteCountries(db),
     ]);
 
-  const safeReturnTo =
-    sp.returnTo && sp.returnTo.startsWith("/admin")
-      ? sp.returnTo
-      : "/admin/requests";
+  const safeReturnTo = sanitizeAdminReturnTo(
+    sp.returnTo,
+    adminBasePath,
+    "/requests"
+  );
 
   return (
-    <AdminShell profile={profile}>
+    <AdminShell
+      profile={{
+        fullName: profile.fullName,
+        username: profile.username,
+        email: profile.email,
+      }}
+      adminBasePath={adminBasePath}
+    >
       <AdminRequestDetailClient
         initialRequest={row.request}
         customer={row.customer}
@@ -69,6 +74,7 @@ async function AdminRequestDetailContent({
         homeCountry={activeCountries.home}
         partnerCountries={activeCountries.partners}
         returnTo={safeReturnTo}
+        adminBasePath={adminBasePath}
       />
     </AdminShell>
   );
@@ -78,17 +84,11 @@ export default function AdminRequestDetailPage({
   params,
   searchParams,
 }: {
-  params: Promise<{ id: string }>;
+  params: Promise<{ portal: string; id: string }>;
   searchParams: Promise<{ returnTo?: string }>;
 }) {
   return (
-    <Suspense
-      fallback={
-        <div className="flex min-h-screen items-center justify-center bg-canvas-ops text-sm text-[#4B616E]">
-          Loading request workspace…
-        </div>
-      }
-    >
+    <Suspense fallback={null}>
       <AdminRequestDetailContent params={params} searchParams={searchParams} />
     </Suspense>
   );

@@ -279,12 +279,15 @@ describe("Unified auth, customer, traveler, and admin design-system flows", () =
       "@/components/AdminTripDetailClient"
     );
 
+    const testAdminBase = "/cn0123456789abcdef0123456789abcdef";
+
     // 1. Load error on Overview must not render "You're all caught up."
     const errorHtml = renderToStaticMarkup(
       React.createElement(AdminOverviewClient, {
         initialItems: [],
         manualShipments: [],
         loadError: true,
+        adminBasePath: testAdminBase,
       })
     );
     expect(errorHtml).toContain(
@@ -298,6 +301,7 @@ describe("Unified auth, customer, traveler, and admin design-system flows", () =
       React.createElement(AdminOverviewClient, {
         initialItems: [],
         manualShipments: [],
+        adminBasePath: testAdminBase,
       })
     );
     expect(emptyHtml).toContain("All queues clear (0 pending):");
@@ -319,6 +323,7 @@ describe("Unified auth, customer, traveler, and admin design-system flows", () =
       amountShortLabel: "RMB",
     });
     const queue = buildAdminWorkQueue({
+      adminBasePath: testAdminBase,
       exchanges: [exHave, exWant],
       requestsWithCustomer: [],
       tripsWithTraveler: [],
@@ -328,6 +333,7 @@ describe("Unified auth, customer, traveler, and admin design-system flows", () =
       React.createElement(AdminOverviewClient, {
         initialItems: queue.items,
         manualShipments: [],
+        adminBasePath: testAdminBase,
       })
     );
     expect(partialHtml).toContain("No pending items (0):");
@@ -341,6 +347,7 @@ describe("Unified auth, customer, traveler, and admin design-system flows", () =
       React.createElement(AdminCurrencyExchangeClient, {
         initialRequests: [exHave, exWant],
         initialCurrencies: [],
+        adminBasePath: testAdminBase,
       })
     );
     expect(fxListHtml).toContain("Has");
@@ -349,6 +356,7 @@ describe("Unified auth, customer, traveler, and admin design-system flows", () =
     const fxDetailHtml = renderToStaticMarkup(
       React.createElement(AdminCurrencyExchangeDetailClient, {
         initialRequest: exWant,
+        adminBasePath: testAdminBase,
       })
     );
     expect(fxDetailHtml).toContain("Wants to receive");
@@ -362,7 +370,8 @@ describe("Unified auth, customer, traveler, and admin design-system flows", () =
         customer: makeProfile({ fullName: "Nadia" }),
         initialTrip: makeTrip(),
         traveler: makeProfile({ role: "traveler", fullName: "Youssef" }),
-        returnTo: "/admin/shipments",
+        returnTo: `${testAdminBase}/shipments`,
+        adminBasePath: testAdminBase,
       })
     );
     expect(shipmentDetailHtml).toContain("Private admin notes");
@@ -381,7 +390,8 @@ describe("Unified auth, customer, traveler, and admin design-system flows", () =
           deliveredCount: 0,
           canceledCount: 0,
         },
-        returnTo: "/admin/trips",
+        returnTo: `${testAdminBase}/trips`,
+        adminBasePath: testAdminBase,
       })
     );
     expect(tripDetailHtml).toContain("Private admin notes");

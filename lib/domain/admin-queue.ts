@@ -16,6 +16,8 @@ import {
   type Trip,
 } from "@/db/schema";
 
+import { buildAdminHref } from "@/lib/config/admin-href";
+
 export const ACTIVE_SHIPMENT_STAGES: readonly ShipmentStage[] = [
   "assigned",
   "picked_up",
@@ -103,6 +105,7 @@ export function getRequestNextAction(params: {
   requestId: string;
   requestStatus: ApplicationStatus;
   activeShipment: Pick<Shipment, "id" | "referenceCode" | "stage"> | null;
+  adminBasePath: string;
   returnTo?: string;
 }): {
   kind: "open_shipment" | "open_match" | "open_request";
@@ -113,12 +116,19 @@ export function getRequestNextAction(params: {
     return {
       kind: "open_shipment",
       label: "Open shipment",
-      href: `/admin/shipments/${params.activeShipment.id}`,
+      href: buildAdminHref(
+        params.adminBasePath,
+        `/shipments/${params.activeShipment.id}`
+      ),
     };
   }
+  const detailBase = buildAdminHref(
+    params.adminBasePath,
+    `/requests/${params.requestId}`
+  );
   const detailHref = params.returnTo
-    ? `/admin/requests/${params.requestId}?returnTo=${encodeURIComponent(params.returnTo)}`
-    : `/admin/requests/${params.requestId}`;
+    ? `${detailBase}?returnTo=${encodeURIComponent(params.returnTo)}`
+    : detailBase;
 
   if (isRequestEligibleForMatching(params.requestStatus, false)) {
     return {
@@ -152,6 +162,7 @@ export function isShipmentAwaitingPickup(stage: ShipmentStage): boolean {
  * same eligibility rules so summary counts and table rows always agree.
  */
 export function buildAdminWorkQueue(input: {
+  adminBasePath: string;
   exchanges: CurrencyExchangeRequest[];
   requestsWithCustomer: Array<{
     request: DeliveryRequest;
@@ -190,7 +201,7 @@ export function buildAdminWorkQueue(input: {
       kind: "exchange",
       id: ex.id,
       referenceCode: ex.referenceCode,
-      href: `/admin/currency-exchange/${ex.id}`,
+      href: buildAdminHref(input.adminBasePath, `/currency-exchange/${ex.id}`),
       createdAt: new Date(ex.createdAt),
       exchange: ex,
     }));
@@ -211,7 +222,7 @@ export function buildAdminWorkQueue(input: {
       kind: "deliveries",
       id: request.id,
       referenceCode: request.referenceCode,
-      href: `/admin/requests/${request.id}`,
+      href: buildAdminHref(input.adminBasePath, `/requests/${request.id}`),
       createdAt: new Date(request.createdAt),
       request,
       customer,
@@ -228,7 +239,7 @@ export function buildAdminWorkQueue(input: {
       kind: "trips",
       id: trip.id,
       referenceCode: trip.referenceCode,
-      href: `/admin/trips/${trip.id}`,
+      href: buildAdminHref(input.adminBasePath, `/trips/${trip.id}`),
       createdAt: new Date(trip.createdAt),
       trip,
       traveler,
@@ -244,7 +255,7 @@ export function buildAdminWorkQueue(input: {
       kind: "shipments",
       id: s.id,
       referenceCode: s.referenceCode,
-      href: `/admin/shipments/${s.id}`,
+      href: buildAdminHref(input.adminBasePath, `/shipments/${s.id}`),
       createdAt: new Date(s.assignedAt),
       shipment: s,
     }));
@@ -260,7 +271,10 @@ export function buildAdminWorkQueue(input: {
   };
 }
 
-export async function getAdminOverviewQueueData(database: Database) {
+export async function getAdminOverviewQueueData(
+  database: Database,
+  adminBasePath: string
+) {
   const [
     exchangesRows,
     requestsRows,
@@ -299,6 +313,7 @@ export async function getAdminOverviewQueueData(database: Database) {
   ]);
 
   const queue = buildAdminWorkQueue({
+    adminBasePath,
     exchanges: exchangesRows,
     requestsWithCustomer: requestsRows,
     tripsWithTraveler: tripsRows,

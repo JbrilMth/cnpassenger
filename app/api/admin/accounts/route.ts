@@ -3,12 +3,16 @@ import { and, desc, eq, ilike, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { profiles } from "@/db/schema";
 import { getAuth } from "@/lib/auth/server";
-import { requireApiRole } from "@/lib/auth/session";
+import { requireAdminApi } from "@/lib/auth/session";
 import {
   buildE164,
   normalizeCallingCode,
   normalizeLocalPhoneNumber,
 } from "@/lib/domain/format";
+import {
+  handleUnexpectedApiError,
+  logSafeServerError,
+} from "@/lib/http/error-redaction";
 import { jsonError, jsonNoStore } from "@/lib/http/responses";
 import {
   accountStatusSchema,
@@ -17,7 +21,7 @@ import {
 } from "@/lib/validation/schemas";
 
 export async function GET(request: Request) {
-  const auth = await requireApiRole(["admin"]);
+  const auth = await requireAdminApi();
   if (!auth.ok) return auth.response;
 
   const { searchParams } = new URL(request.url);
@@ -48,17 +52,21 @@ export async function GET(request: Request) {
     );
   }
 
-  const rows = await db
-    .select()
-    .from(profiles)
-    .where(conditions.length > 0 ? and(...conditions) : undefined)
-    .orderBy(desc(profiles.createdAt));
+  try {
+    const rows = await db
+      .select()
+      .from(profiles)
+      .where(conditions.length > 0 ? and(...conditions) : undefined)
+      .orderBy(desc(profiles.createdAt));
 
-  return jsonNoStore({ accounts: rows });
+    return jsonNoStore({ accounts: rows });
+  } catch (err) {
+    return handleUnexpectedApiError("api/admin/accounts:GET", err);
+  }
 }
 
 export async function POST(request: Request) {
-  const auth = await requireApiRole(["admin"]);
+  const auth = await requireAdminApi();
   if (!auth.ok) return auth.response;
 
   let body: unknown;
@@ -114,9 +122,11 @@ export async function POST(request: Request) {
   });
 
   if (authError || !createdAuth?.user?.id) {
+    if (authError) {
+      logSafeServerError("api/admin/accounts:createUser", authError);
+    }
     return jsonError(
-      authError?.message ||
-        "Could not create authentication identity in Neon Auth. Ensure your admin user also holds the admin role in Neon Auth.",
+      "Could not create authentication identity. Verify admin permissions and try again.",
       502
     );
   }
@@ -172,6 +182,6 @@ export async function POST(request: Request) {
   } catch (err) {
     // Roll back auth user if profile insertion failed
     await neonAuth.admin.removeUser({ userId: createdAuth.user.id }).catch(() => {});
-    throw err;
+    return handleUnexpectedApiError("api/admin/accounts:POST", err);
   }
 }

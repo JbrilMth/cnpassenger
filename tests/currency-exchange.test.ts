@@ -664,18 +664,15 @@ describe("Rate limiting and admin-only privacy boundaries", () => {
 
     vi.resetModules();
     vi.doMock("@/lib/auth/session", () => ({
-      requireApiRole: vi.fn(async (roles: string[]) => {
-        expect(roles).toEqual(["admin"]);
-        return {
-          ok: false,
-          response: new Response(
-            JSON.stringify({
-              error: "You do not have permission for this resource.",
-            }),
-            { status: 403 }
-          ),
-        };
-      }),
+      requireAdminApi: vi.fn(async () => ({
+        ok: false,
+        response: new Response(
+          JSON.stringify({
+            error: "You do not have permission for this resource.",
+          }),
+          { status: 403 }
+        ),
+      })),
     }));
 
     const adminListRoute = await import("@/app/api/admin/currency-exchange/route");

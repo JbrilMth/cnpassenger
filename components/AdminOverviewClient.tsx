@@ -4,6 +4,7 @@ import { ArrowRight, CheckCircle2, Clock } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
+import { useAdminHref } from "@/components/AdminBasePathContext";
 import { AdminContactMenu } from "@/components/AdminContactMenu";
 import {
   ExchangeStatusBadge,
@@ -71,12 +72,15 @@ export function AdminOverviewClient({
   initialItems,
   manualShipments,
   loadError = false,
+  adminBasePath,
 }: {
   initialItems: WorkQueueItem[];
   manualShipments: Shipment[];
   loadError?: boolean;
+  adminBasePath?: string;
 }) {
   const router = useRouter();
+  const adminHref = useAdminHref(adminBasePath);
   const [items, setItems] = useState<WorkQueueItem[]>(initialItems);
   const [category, setCategory] = useState<WorkQueueCategory>("all");
   const [busyExchangeId, setBusyExchangeId] = useState<string | null>(null);
@@ -169,13 +173,15 @@ export function AdminOverviewClient({
         </div>
         <div className="flex flex-wrap gap-2">
           <Link
-            href="/admin/requests/new"
+            href={adminHref("/requests/new")}
+            prefetch={false}
             className={buttonClass({ variant: "secondary", size: "sm" })}
           >
             New request
           </Link>
           <Link
-            href="/admin/trips/new"
+            href={adminHref("/trips/new")}
+            prefetch={false}
             className={buttonClass({ variant: "secondary", size: "sm" })}
           >
             New trip
@@ -208,7 +214,8 @@ export function AdminOverviewClient({
           tone="error"
           action={
             <Link
-              href="/admin/shipments?manual=1"
+              href={adminHref("/shipments?manual=1")}
+              prefetch={false}
               className="text-xs font-semibold underline"
             >
               Open flagged
@@ -222,7 +229,8 @@ export function AdminOverviewClient({
             <span key={s.id}>
               {idx > 0 ? ", " : ""}
               <Link
-                href={`/admin/shipments/${s.id}`}
+                href={adminHref(`/shipments/${s.id}`)}
+                prefetch={false}
                 className="font-mono font-semibold underline"
               >
                 {s.referenceCode}

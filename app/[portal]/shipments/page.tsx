@@ -10,13 +10,16 @@ import { AdminShipmentsClient } from "@/components/AdminShipmentsClient";
 import { AlertBanner, buttonClass, fieldClass } from "@/components/ui/primitives";
 import { db } from "@/db";
 import { type Shipment, shipments } from "@/db/schema";
-import { requireActiveProfile } from "@/lib/auth/session";
+import { requireAdminPage } from "@/lib/auth/session";
+import { buildAdminHref } from "@/lib/config/admin-href";
 import { SHIPMENT_STAGES } from "@/lib/constants/locations";
 import { shipmentStageSchema } from "@/lib/validation/schemas";
 
 async function AdminShipmentsContent({
+  params,
   searchParams,
 }: {
+  params: Promise<{ portal: string }>;
   searchParams: Promise<{
     q?: string;
     stage?: string;
@@ -24,10 +27,8 @@ async function AdminShipmentsContent({
     page?: string;
   }>;
 }) {
-  const { profile } = await requireActiveProfile({
-    roles: ["admin"],
-    nextPath: "/admin/shipments",
-  });
+  const { portal } = await params;
+  const { profile, adminBasePath } = await requireAdminPage(portal);
 
   const sp = await searchParams;
   const q = sp.q?.trim() || "";
@@ -70,6 +71,7 @@ async function AdminShipmentsContent({
   }
 
   const pagination = paginateList(allRows, sp.page);
+  const shipmentsBase = buildAdminHref(adminBasePath, "/shipments");
 
   const currentQuery = new URLSearchParams();
   if (q) currentQuery.set("q", q);
@@ -77,11 +79,18 @@ async function AdminShipmentsContent({
   if (manual) currentQuery.set("manual", "1");
   if (pagination.page > 1) currentQuery.set("page", String(pagination.page));
   const returnTo = currentQuery.toString()
-    ? `/admin/shipments?${currentQuery.toString()}`
-    : "/admin/shipments";
+    ? `${shipmentsBase}?${currentQuery.toString()}`
+    : shipmentsBase;
 
   return (
-    <AdminShell profile={profile}>
+    <AdminShell
+      profile={{
+        fullName: profile.fullName,
+        username: profile.username,
+        email: profile.email,
+      }}
+      adminBasePath={adminBasePath}
+    >
       <div className="space-y-6">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight text-ink">
@@ -139,7 +148,8 @@ async function AdminShipmentsContent({
             </button>
             {q || stage || manual ? (
               <Link
-                href="/admin/shipments"
+                href={shipmentsBase}
+                prefetch={false}
                 className={buttonClass({ variant: "secondary", size: "sm" })}
               >
                 Reset
@@ -155,6 +165,7 @@ async function AdminShipmentsContent({
             action={
               <Link
                 href={returnTo}
+                prefetch={false}
                 className={buttonClass({ variant: "secondary", size: "sm" })}
               >
                 Try again
@@ -169,10 +180,11 @@ async function AdminShipmentsContent({
               key={returnTo}
               initialShipments={pagination.pageItems}
               returnTo={returnTo}
+              adminBasePath={adminBasePath}
             />
 
             <AdminPaginationBar
-              basePath="/admin/shipments"
+              basePath={shipmentsBase}
               queryParams={{ q, stage, manual: manual ? "1" : undefined }}
               page={pagination.page}
               totalPages={pagination.totalPages}
@@ -188,8 +200,10 @@ async function AdminShipmentsContent({
 }
 
 export default function AdminShipmentsPage({
+  params,
   searchParams,
 }: {
+  params: Promise<{ portal: string }>;
   searchParams: Promise<{
     q?: string;
     stage?: string;
@@ -198,14 +212,8 @@ export default function AdminShipmentsPage({
   }>;
 }) {
   return (
-    <Suspense
-      fallback={
-        <div className="flex min-h-screen items-center justify-center bg-canvas-ops text-sm text-ink-muted">
-          Loading shipments…
-        </div>
-      }
-    >
-      <AdminShipmentsContent searchParams={searchParams} />
+    <Suspense fallback={null}>
+      <AdminShipmentsContent params={params} searchParams={searchParams} />
     </Suspense>
   );
 }

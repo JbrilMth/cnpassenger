@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 export const PRIVATE_NO_STORE_HEADERS = {
   "Cache-Control": "no-store, no-cache, must-revalidate, private",
   Pragma: "no-cache",
+  Vary: "Cookie",
 } as const;
 
 export function jsonNoStore<T>(

@@ -195,18 +195,16 @@ export function PublicRouteChecker({
           {viewerRole === "traveler" || viewerRole === "admin" ? (
             <div className="space-y-3 rounded-lg border border-border bg-canvas p-4">
               <p className="text-sm font-medium text-ink">
-                You’re signed in with a {viewerRole} account
-                {viewerUsername ? ` (@${viewerUsername})` : ""}. Delivery
-                requests use a customer account.
+                {viewerRole === "traveler"
+                  ? `You’re signed in with a traveler account${viewerUsername ? ` (@${viewerUsername})` : ""}. Delivery requests use a customer account.`
+                  : `You’re signed in${viewerUsername ? ` as @${viewerUsername}` : ""}. Delivery requests use a customer account.`}
               </p>
               <div className="flex flex-wrap items-center gap-3">
                 <Link
-                  href={viewerRole === "admin" ? "/admin" : "/traveler"}
+                  href={viewerRole === "traveler" ? "/traveler" : "/profile"}
                   className={buttonClass({ variant: "navy", size: "md" })}
                 >
-                  {viewerRole === "admin"
-                    ? "Go to Admin panel"
-                    : "Go to My Trips"}
+                  {viewerRole === "traveler" ? "Go to My Trips" : "My account"}
                 </Link>
                 <SignOutButton
                   className={buttonClass({ variant: "secondary", size: "md" })}

@@ -64,8 +64,9 @@ describe("Brand assets integrity and App Router favicon installation", () => {
 describe("Shared BrandLogo rendering across public, workspace, and admin shells", () => {
   it("renders wordmark Logo.png proportionally and compact icon.svg without duplicate CNPassengers text", async () => {
     vi.resetModules();
+    const testAdminBase = "/cn0123456789abcdef0123456789abcdef";
     vi.doMock("next/navigation", () => ({
-      usePathname: () => "/admin",
+      usePathname: () => testAdminBase,
       useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
       useSearchParams: () => new URLSearchParams(),
     }));
@@ -125,12 +126,13 @@ describe("Shared BrandLogo rendering across public, workspace, and admin shells"
     // 4. AdminShell renders wordmark in top bar/drawer and exposes collapse toggle for compact icon.svg mode
     const ShellComp = AdminShell as React.ComponentType<{
       profile: Profile;
+      adminBasePath: string;
       children?: React.ReactNode;
     }>;
     const adminHtml = renderToStaticMarkup(
       React.createElement(
         ShellComp,
-        { profile: makeAdminProfile() },
+        { profile: makeAdminProfile(), adminBasePath: testAdminBase },
         React.createElement("div", null, "content")
       )
     );

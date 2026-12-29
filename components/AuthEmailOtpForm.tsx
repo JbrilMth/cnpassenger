@@ -233,10 +233,8 @@ export function AuthEmailOtpForm({
 
       {!authConfigured ? (
         <AlertBanner tone="warning" className="mb-5 text-xs">
-          Authentication is not configured in this environment yet. Set{" "}
-          <code className="font-mono">NEON_AUTH_BASE_URL</code> and{" "}
-          <code className="font-mono">NEON_AUTH_COOKIE_SECRET</code> in{" "}
-          <code className="font-mono">.env.local</code>.
+          Authentication is temporarily unavailable in this environment. Please
+          try again later.
         </AlertBanner>
       ) : null}
 

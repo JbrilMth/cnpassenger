@@ -62,7 +62,7 @@ Base unit: **4 px** using the working set `4, 8, 12, 16, 24, 32, 48, 64 px`.
 | :--- | :--- | :--- | :--- |
 | **Public editorial** | `max-w-[1200px]` (`px-5 sm:px-6 lg:px-8`) | Generous `48px–72px` section padding | `/`, `/send-an-item`, `/for-travelers`, `/privacy` |
 | **Task & auth forms** | `max-w-[760px]` (forms) / `max-w-[480px]` (auth) | Tight label-to-input (`6px`), grouped sections (`24px`) | `/currency-exchange`, `/auth/*`, `/onboarding`, `/customer/apply`, `/traveler/apply`, `/profile` |
-| **Operational admin** | `max-w-7xl` inside collapsible sidebar shell | Compact rows (`py-3`), fine `1px` hairlines before shadows | `/admin`, `/admin/requests*`, `/admin/trips*`, `/admin/shipments*`, `/admin/currency-exchange*`, `/admin/countries`, `/admin/accounts` |
+| **Operational admin** | `max-w-7xl` inside collapsible sidebar shell | Compact rows (`py-3`), fine `1px` hairlines before shadows | Private configurable `/<ADMIN_PATH_SEGMENT>` workspace (`/requests*`, `/trips*`, `/shipments*`, `/currency-exchange*`, `/countries`, `/accounts`) |
 
 ---
 

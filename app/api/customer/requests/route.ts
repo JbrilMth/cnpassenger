@@ -3,8 +3,27 @@ import { db } from "@/db";
 import { requests } from "@/db/schema";
 import { requireApiRole } from "@/lib/auth/session";
 import { createRequestRecord, DomainError } from "@/lib/domain/shipments";
+import { handleUnexpectedApiError } from "@/lib/http/error-redaction";
 import { jsonError, jsonNoStore } from "@/lib/http/responses";
 import { requestCreateSchema } from "@/lib/validation/schemas";
+
+const CUSTOMER_REQUEST_COLUMNS = {
+  id: requests.id,
+  referenceCode: requests.referenceCode,
+  pickupCountry: requests.pickupCountry,
+  pickupCountryCode: requests.pickupCountryCode,
+  pickupCity: requests.pickupCity,
+  pickupAddress: requests.pickupAddress,
+  destinationCountry: requests.destinationCountry,
+  destinationCountryCode: requests.destinationCountryCode,
+  destinationCity: requests.destinationCity,
+  destinationAddress: requests.destinationAddress,
+  goodsDescription: requests.goodsDescription,
+  requestedWeightKg: requests.requestedWeightKg,
+  status: requests.status,
+  createdAt: requests.createdAt,
+  updatedAt: requests.updatedAt,
+} as const;
 
 function serializePublicRequest(req: typeof requests.$inferSelect) {
   return {
@@ -30,13 +49,17 @@ export async function GET() {
   const auth = await requireApiRole(["customer"]);
   if (!auth.ok) return auth.response;
 
-  const rows = await db
-    .select()
-    .from(requests)
-    .where(eq(requests.customerProfileId, auth.profile.id))
-    .orderBy(desc(requests.createdAt));
+  try {
+    const rows = await db
+      .select(CUSTOMER_REQUEST_COLUMNS)
+      .from(requests)
+      .where(eq(requests.customerProfileId, auth.profile.id))
+      .orderBy(desc(requests.createdAt));
 
-  return jsonNoStore({ requests: rows.map(serializePublicRequest) });
+    return jsonNoStore({ requests: rows });
+  } catch (err) {
+    return handleUnexpectedApiError("api/customer/requests:GET", err);
+  }
 }
 
 export async function POST(request: Request) {
@@ -73,6 +96,6 @@ export async function POST(request: Request) {
         fieldErrors: err.fieldErrors,
       });
     }
-    throw err;
+    return handleUnexpectedApiError("api/customer/requests:POST", err);
   }
 }

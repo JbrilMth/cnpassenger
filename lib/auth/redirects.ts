@@ -1,9 +1,15 @@
 import type { UserRole } from "@/db/schema";
 
+/**
+ * Client-safe post-authentication destination resolver.
+ * Never knows or exposes the private admin path: admin users sign in through
+ * the normal site (landing on /profile) and enter the admin panel via their
+ * private bookmark.
+ */
 export function getDefaultHomePathForRole(role: UserRole): string {
   switch (role) {
     case "admin":
-      return "/admin";
+      return "/profile";
     case "traveler":
       return "/traveler";
     case "customer":
@@ -14,7 +20,7 @@ export function getDefaultHomePathForRole(role: UserRole): string {
 function matchesRolePrefix(role: UserRole, nextPath: string): boolean {
   const prefix =
     role === "admin"
-      ? "/admin"
+      ? "/profile"
       : role === "traveler"
         ? "/traveler"
         : "/customer";
@@ -27,7 +33,7 @@ function matchesRolePrefix(role: UserRole, nextPath: string): boolean {
 
 /**
  * Resolves a caller-provided post-auth destination safely, ensuring only
- * relative in-app paths matching the active user's role prefix are honored.
+ * relative in-app paths matching the active user's allowed prefix are honored.
  */
 export function resolveSafeNextPath(
   role: UserRole,
@@ -37,6 +43,7 @@ export function resolveSafeNextPath(
     nextPath &&
     nextPath.startsWith("/") &&
     !nextPath.startsWith("//") &&
+    !nextPath.includes("\\") &&
     matchesRolePrefix(role, nextPath)
   ) {
     return nextPath;

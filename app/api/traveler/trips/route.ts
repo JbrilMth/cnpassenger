@@ -3,8 +3,33 @@ import { db } from "@/db";
 import { trips } from "@/db/schema";
 import { requireApiRole } from "@/lib/auth/session";
 import { createTripRecord, DomainError } from "@/lib/domain/shipments";
+import { handleUnexpectedApiError } from "@/lib/http/error-redaction";
 import { jsonError, jsonNoStore } from "@/lib/http/responses";
 import { tripCreateSchema } from "@/lib/validation/schemas";
+
+const TRAVELER_TRIP_COLUMNS = {
+  id: trips.id,
+  referenceCode: trips.referenceCode,
+  departureCountry: trips.departureCountry,
+  departureCountryCode: trips.departureCountryCode,
+  departureCity: trips.departureCity,
+  receivingAddress: trips.receivingAddress,
+  departureDate: trips.departureDate,
+  departureFlightNumber: trips.departureFlightNumber,
+  receivingCutoffDate: trips.receivingCutoffDate,
+  arrivalCountry: trips.arrivalCountry,
+  arrivalCountryCode: trips.arrivalCountryCode,
+  arrivalCity: trips.arrivalCity,
+  arrivalDate: trips.arrivalDate,
+  arrivalFlightNumber: trips.arrivalFlightNumber,
+  totalCapacityKg: trips.totalCapacityKg,
+  remainingCapacityKg: trips.remainingCapacityKg,
+  pricePerKgRmb: trips.pricePerKgRmb,
+  requirements: trips.requirements,
+  status: trips.status,
+  createdAt: trips.createdAt,
+  updatedAt: trips.updatedAt,
+} as const;
 
 function serializePublicTrip(trip: typeof trips.$inferSelect) {
   return {
@@ -36,13 +61,17 @@ export async function GET() {
   const auth = await requireApiRole(["traveler"]);
   if (!auth.ok) return auth.response;
 
-  const rows = await db
-    .select()
-    .from(trips)
-    .where(eq(trips.travelerProfileId, auth.profile.id))
-    .orderBy(desc(trips.createdAt));
+  try {
+    const rows = await db
+      .select(TRAVELER_TRIP_COLUMNS)
+      .from(trips)
+      .where(eq(trips.travelerProfileId, auth.profile.id))
+      .orderBy(desc(trips.createdAt));
 
-  return jsonNoStore({ trips: rows.map(serializePublicTrip) });
+    return jsonNoStore({ trips: rows });
+  } catch (err) {
+    return handleUnexpectedApiError("api/traveler/trips:GET", err);
+  }
 }
 
 export async function POST(request: Request) {
@@ -76,6 +105,6 @@ export async function POST(request: Request) {
         fieldErrors: err.fieldErrors,
       });
     }
-    throw err;
+    return handleUnexpectedApiError("api/traveler/trips:POST", err);
   }
 }

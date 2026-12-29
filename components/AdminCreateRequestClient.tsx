@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import type { Profile } from "@/db/schema";
+import { useAdminHref } from "@/components/AdminBasePathContext";
 import {
   computeArrivalOnDepartureChange,
   getArrivalCountryOptions,
@@ -16,11 +17,14 @@ export function AdminCreateRequestClient({
   customers,
   homeCountry = HOME_COUNTRY,
   partnerCountries = [],
+  adminBasePath,
 }: {
   customers: Profile[];
   homeCountry?: RouteCountryOption;
   partnerCountries?: RouteCountryOption[];
+  adminBasePath?: string;
 }) {
+  const adminHref = useAdminHref(adminBasePath);
   const noRoutesAvailable = partnerCountries.length === 0;
   const pickupOptions = noRoutesAvailable
     ? []
@@ -104,13 +108,15 @@ export function AdminCreateRequestClient({
         </p>
         <div className="mt-5 flex gap-3">
           <Link
-            href={`/admin/requests/${created.id}`}
+            href={adminHref(`/requests/${created.id}`)}
+            prefetch={false}
             className="rounded-md bg-[#AC402A] px-4 py-2 text-sm font-semibold text-white hover:bg-[#913421]"
           >
             Open request & match trips
           </Link>
           <Link
-            href="/admin/requests"
+            href={adminHref("/requests")}
+            prefetch={false}
             className="rounded-md border border-[#D4CEC2] bg-white px-4 py-2 text-sm font-medium text-[#142D3B]"
           >
             Back to Requests
@@ -302,7 +308,8 @@ export function AdminCreateRequestClient({
 
       <div className="flex justify-end gap-3">
         <Link
-          href="/admin/requests"
+          href={adminHref("/requests")}
+          prefetch={false}
           className="rounded-md border border-[#D4CEC2] bg-white px-4 py-2 text-sm font-medium text-[#142D3B]"
         >
           Cancel

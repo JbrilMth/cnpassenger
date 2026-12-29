@@ -18,14 +18,17 @@ import {
   type Shipment,
   shipments,
 } from "@/db/schema";
-import { requireActiveProfile } from "@/lib/auth/session";
+import { requireAdminPage } from "@/lib/auth/session";
+import { buildAdminHref } from "@/lib/config/admin-href";
 import { getRequestNextAction } from "@/lib/domain/admin-queue";
 import { formatDecimalDisplay } from "@/lib/domain/format";
 import { applicationStatusSchema } from "@/lib/validation/schemas";
 
 async function AdminRequestsContent({
+  params,
   searchParams,
 }: {
+  params: Promise<{ portal: string }>;
   searchParams: Promise<{
     q?: string;
     route?: string;
@@ -33,10 +36,8 @@ async function AdminRequestsContent({
     page?: string;
   }>;
 }) {
-  const { profile } = await requireActiveProfile({
-    roles: ["admin"],
-    nextPath: "/admin/requests",
-  });
+  const { portal } = await params;
+  const { profile, adminBasePath } = await requireAdminPage(portal);
 
   const sp = await searchParams;
   const q = sp.q?.trim() || "";
@@ -107,6 +108,7 @@ async function AdminRequestsContent({
   const pagination = paginateList(allRows, sp.page);
   const rows = pagination.pageItems;
   const activeMap = new Map(activeShipments.map((s) => [s.requestId, s]));
+  const requestsBase = buildAdminHref(adminBasePath, "/requests");
 
   const currentQuery = new URLSearchParams();
   if (q) currentQuery.set("q", q);
@@ -114,11 +116,18 @@ async function AdminRequestsContent({
   if (status) currentQuery.set("status", status);
   if (pagination.page > 1) currentQuery.set("page", String(pagination.page));
   const returnTo = currentQuery.toString()
-    ? `/admin/requests?${currentQuery.toString()}`
-    : "/admin/requests";
+    ? `${requestsBase}?${currentQuery.toString()}`
+    : requestsBase;
 
   return (
-    <AdminShell profile={profile}>
+    <AdminShell
+      profile={{
+        fullName: profile.fullName,
+        username: profile.username,
+        email: profile.email,
+      }}
+      adminBasePath={adminBasePath}
+    >
       <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
@@ -131,7 +140,8 @@ async function AdminRequestsContent({
             </p>
           </div>
           <Link
-            href="/admin/requests/new"
+            href={buildAdminHref(adminBasePath, "/requests/new")}
+            prefetch={false}
             className={buttonClass({ variant: "primary", size: "md" })}
           >
             New request on behalf
@@ -147,6 +157,7 @@ async function AdminRequestsContent({
             action={
               <Link
                 href={returnTo}
+                prefetch={false}
                 className={buttonClass({ variant: "secondary", size: "sm" })}
               >
                 Try again
@@ -177,11 +188,12 @@ async function AdminRequestsContent({
                 <tbody className="divide-y divide-border">
                   {rows.map(({ request, customer }) => {
                     const active = activeMap.get(request.id) ?? null;
-                    const detailHref = `/admin/requests/${request.id}?returnTo=${encodeURIComponent(returnTo)}`;
+                    const detailHref = `${buildAdminHref(adminBasePath, `/requests/${request.id}`)}?returnTo=${encodeURIComponent(returnTo)}`;
                     const nextAction = getRequestNextAction({
                       requestId: request.id,
                       requestStatus: request.status,
                       activeShipment: active,
+                      adminBasePath,
                       returnTo,
                     });
 
@@ -220,7 +232,11 @@ async function AdminRequestsContent({
                             <div className="flex items-center gap-1.5">
                               <ShipmentStageBadge stage={active.stage} />
                               <Link
-                                href={`/admin/shipments/${active.id}`}
+                                href={buildAdminHref(
+                                  adminBasePath,
+                                  `/shipments/${active.id}`
+                                )}
+                                prefetch={false}
                                 className="tabular-nums font-mono text-xs font-medium text-ink underline"
                               >
                                 {active.referenceCode}
@@ -242,6 +258,7 @@ async function AdminRequestsContent({
                                 ? `${nextAction.href}?returnTo=${encodeURIComponent(returnTo)}`
                                 : nextAction.href
                             }
+                            prefetch={false}
                             className={
                               nextAction.kind === "open_match"
                                 ? buttonClass({ variant: "primary", size: "sm" })
@@ -261,11 +278,12 @@ async function AdminRequestsContent({
             <div className="space-y-3 md:hidden">
               {rows.map(({ request, customer }) => {
                 const active = activeMap.get(request.id) ?? null;
-                const detailHref = `/admin/requests/${request.id}?returnTo=${encodeURIComponent(returnTo)}`;
+                const detailHref = `${buildAdminHref(adminBasePath, `/requests/${request.id}`)}?returnTo=${encodeURIComponent(returnTo)}`;
                 const nextAction = getRequestNextAction({
                   requestId: request.id,
                   requestStatus: request.status,
                   activeShipment: active,
+                  adminBasePath,
                   returnTo,
                 });
 
@@ -304,6 +322,7 @@ async function AdminRequestsContent({
                             ? `${nextAction.href}?returnTo=${encodeURIComponent(returnTo)}`
                             : nextAction.href
                         }
+                        prefetch={false}
                         className={
                           nextAction.kind === "open_match"
                             ? buttonClass({ variant: "primary", size: "sm" })
@@ -331,7 +350,7 @@ async function AdminRequestsContent({
             </div>
 
             <AdminPaginationBar
-              basePath="/admin/requests"
+              basePath={requestsBase}
               queryParams={{ q, route, status }}
               page={pagination.page}
               totalPages={pagination.totalPages}
@@ -347,8 +366,10 @@ async function AdminRequestsContent({
 }
 
 export default function AdminRequestsPage({
+  params,
   searchParams,
 }: {
+  params: Promise<{ portal: string }>;
   searchParams: Promise<{
     q?: string;
     route?: string;
@@ -357,14 +378,8 @@ export default function AdminRequestsPage({
   }>;
 }) {
   return (
-    <Suspense
-      fallback={
-        <div className="flex min-h-screen items-center justify-center bg-canvas-ops text-sm text-ink-muted">
-          Loading delivery requests…
-        </div>
-      }
-    >
-      <AdminRequestsContent searchParams={searchParams} />
+    <Suspense fallback={null}>
+      <AdminRequestsContent params={params} searchParams={searchParams} />
     </Suspense>
   );
 }

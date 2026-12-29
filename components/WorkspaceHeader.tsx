@@ -7,22 +7,12 @@ export function WorkspaceHeader({
   profile,
   activeSection = "workspace",
 }: {
-  profile: Profile;
+  profile: Pick<Profile, "role" | "username">;
   activeSection?: "workspace" | "profile";
 }) {
-  const homeHref =
-    profile.role === "admin"
-      ? "/admin"
-      : profile.role === "traveler"
-        ? "/traveler"
-        : "/customer";
-
-  const homeLabel =
-    profile.role === "admin"
-      ? "Admin"
-      : profile.role === "traveler"
-        ? "My trips"
-        : "My requests";
+  const showWorkspaceLink = profile.role !== "admin";
+  const homeHref = profile.role === "traveler" ? "/traveler" : "/customer";
+  const homeLabel = profile.role === "traveler" ? "My trips" : "My requests";
 
   return (
     <header className="border-b border-border bg-surface">
@@ -38,17 +28,21 @@ export function WorkspaceHeader({
             aria-label="Workspace navigation"
             className="flex items-center gap-4 text-sm sm:gap-5"
           >
-            <Link
-              href={homeHref}
-              aria-current={activeSection === "workspace" ? "page" : undefined}
-              className={`inline-flex min-h-[40px] items-center font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-focus ${
-                activeSection === "workspace"
-                  ? "text-accent underline decoration-2 underline-offset-8"
-                  : "text-ink-muted hover:text-ink"
-              }`}
-            >
-              {homeLabel}
-            </Link>
+            {showWorkspaceLink ? (
+              <Link
+                href={homeHref}
+                aria-current={
+                  activeSection === "workspace" ? "page" : undefined
+                }
+                className={`inline-flex min-h-[40px] items-center font-medium transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-focus ${
+                  activeSection === "workspace"
+                    ? "text-accent underline decoration-2 underline-offset-8"
+                    : "text-ink-muted hover:text-ink"
+                }`}
+              >
+                {homeLabel}
+              </Link>
+            ) : null}
             <Link
               href="/profile"
               aria-current={activeSection === "profile" ? "page" : undefined}

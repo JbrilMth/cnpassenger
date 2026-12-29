@@ -41,9 +41,6 @@ export function describeAuthDestination(nextPath?: string | null): string | null
   if (nextPath.startsWith("/traveler")) {
     return "Continue to My trips";
   }
-  if (nextPath.startsWith("/admin")) {
-    return "Continue to Admin workspace";
-  }
   if (nextPath.startsWith("/profile")) {
     return "Continue to Contact profile";
   }

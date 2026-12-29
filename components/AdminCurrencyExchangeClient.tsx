@@ -3,6 +3,7 @@
 import { ArrowRight, CheckCircle2, Plus, Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
+import { useAdminHref } from "@/components/AdminBasePathContext";
 import { AdminContactMenu } from "@/components/AdminContactMenu";
 import { ScrollSaveLink } from "@/components/AdminFilterBar";
 import { ExchangeStatusBadge } from "@/components/StatusBadge";
@@ -43,8 +44,9 @@ export function AdminCurrencyExchangeClient({
   initialFilters = { q: "", status: "", direction: "" },
   statusCounts,
   totalFilteredCount,
-  returnTo = "/admin/currency-exchange",
+  returnTo,
   loadError = false,
+  adminBasePath,
 }: {
   initialRequests: CurrencyExchangeRequest[];
   initialCurrencies: Currency[];
@@ -53,8 +55,11 @@ export function AdminCurrencyExchangeClient({
   totalFilteredCount?: number;
   returnTo?: string;
   loadError?: boolean;
+  adminBasePath?: string;
 }) {
   const router = useRouter();
+  const adminHref = useAdminHref(adminBasePath);
+  const resolvedReturnTo = returnTo ?? adminHref("/currency-exchange");
   const [requestsList, setRequestsList] =
     useState<CurrencyExchangeRequest[]>(initialRequests);
   const [currenciesList, setCurrenciesList] =
@@ -129,14 +134,15 @@ export function AdminCurrencyExchangeClient({
     if (statusFilter) params.set("status", statusFilter);
     if (directionFilter) params.set("direction", directionFilter);
     const qs = params.toString();
-    router.push(qs ? `/admin/currency-exchange?${qs}` : "/admin/currency-exchange");
+    const listBase = adminHref("/currency-exchange");
+    router.push(qs ? `${listBase}?${qs}` : listBase);
   }
 
   function clearFilters() {
     setSearchRef("");
     setStatusFilter("");
     setDirectionFilter("");
-    router.push("/admin/currency-exchange");
+    router.push(adminHref("/currency-exchange"));
   }
 
   async function handleMarkContacted(id: string) {
@@ -461,7 +467,7 @@ export function AdminCurrencyExchangeClient({
                       amountShortLabel: item.amountShortLabel,
                     });
                     const isNew = item.status === "New";
-                    const detailHref = `/admin/currency-exchange/${item.id}?returnTo=${encodeURIComponent(returnTo)}`;
+                    const detailHref = `${adminHref(`/currency-exchange/${item.id}`)}?returnTo=${encodeURIComponent(resolvedReturnTo)}`;
 
                     return (
                       <tr key={item.id} className="hover:bg-surface-subtle">
@@ -590,7 +596,7 @@ export function AdminCurrencyExchangeClient({
                   amountShortLabel: item.amountShortLabel,
                 });
                 const isNew = item.status === "New";
-                const detailHref = `/admin/currency-exchange/${item.id}?returnTo=${encodeURIComponent(returnTo)}`;
+                const detailHref = `${adminHref(`/currency-exchange/${item.id}`)}?returnTo=${encodeURIComponent(resolvedReturnTo)}`;
 
                 return (
                   <div key={item.id} className="space-y-2 p-4">

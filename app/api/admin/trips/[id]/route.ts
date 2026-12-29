@@ -1,13 +1,14 @@
 import { desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { profiles, shipments, trips } from "@/db/schema";
-import { requireApiRole } from "@/lib/auth/session";
+import { requireAdminApi } from "@/lib/auth/session";
 import {
   deleteTripSafe,
   DomainError,
   getDeleteImpact,
   updateTripAdmin,
 } from "@/lib/domain/shipments";
+import { handleUnexpectedApiError } from "@/lib/http/error-redaction";
 import { jsonError, jsonNoStore } from "@/lib/http/responses";
 import { adminTripUpdateSchema } from "@/lib/validation/schemas";
 
@@ -18,42 +19,46 @@ export async function GET(
   _request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireApiRole(["admin"]);
+  const auth = await requireAdminApi();
   if (!auth.ok) return auth.response;
 
   const { id } = await context.params;
   if (!UUID_REGEX.test(id)) return jsonError("Trip not found.", 404);
 
-  const [row] = await db
-    .select({ trip: trips, traveler: profiles })
-    .from(trips)
-    .innerJoin(profiles, eq(trips.travelerProfileId, profiles.id))
-    .where(eq(trips.id, id))
-    .limit(1);
+  try {
+    const [row] = await db
+      .select({ trip: trips, traveler: profiles })
+      .from(trips)
+      .innerJoin(profiles, eq(trips.travelerProfileId, profiles.id))
+      .where(eq(trips.id, id))
+      .limit(1);
 
-  if (!row) return jsonError("Trip not found.", 404);
+    if (!row) return jsonError("Trip not found.", 404);
 
-  const linkedShipments = await db
-    .select()
-    .from(shipments)
-    .where(eq(shipments.tripId, id))
-    .orderBy(desc(shipments.assignedAt));
+    const linkedShipments = await db
+      .select()
+      .from(shipments)
+      .where(eq(shipments.tripId, id))
+      .orderBy(desc(shipments.assignedAt));
 
-  const deleteImpact = await getDeleteImpact(db, "trip", id);
+    const deleteImpact = await getDeleteImpact(db, "trip", id);
 
-  return jsonNoStore({
-    trip: row.trip,
-    traveler: row.traveler,
-    shipments: linkedShipments,
-    deleteImpact,
-  });
+    return jsonNoStore({
+      trip: row.trip,
+      traveler: row.traveler,
+      shipments: linkedShipments,
+      deleteImpact,
+    });
+  } catch (err) {
+    return handleUnexpectedApiError("api/admin/trips/[id]:GET", err);
+  }
 }
 
 export async function PATCH(
   request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireApiRole(["admin"]);
+  const auth = await requireAdminApi();
   if (!auth.ok) return auth.response;
 
   const { id } = await context.params;
@@ -83,7 +88,7 @@ export async function PATCH(
         fieldErrors: err.fieldErrors,
       });
     }
-    throw err;
+    return handleUnexpectedApiError("api/admin/trips/[id]:PATCH", err);
   }
 }
 
@@ -91,7 +96,7 @@ export async function DELETE(
   _request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireApiRole(["admin"]);
+  const auth = await requireAdminApi();
   if (!auth.ok) return auth.response;
 
   const { id } = await context.params;
@@ -107,6 +112,6 @@ export async function DELETE(
         fieldErrors: err.fieldErrors,
       });
     }
-    throw err;
+    return handleUnexpectedApiError("api/admin/trips/[id]:DELETE", err);
   }
 }

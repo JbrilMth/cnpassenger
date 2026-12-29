@@ -371,7 +371,14 @@ export const currencyExchangeCreateSchema = z
     phoneSameAsWhatsapp: z.boolean().default(false),
     phoneCode: z.string().trim().optional().default(""),
     phoneNumber: z.string().trim().optional().default(""),
-    idempotencyKey: z.string().trim().max(100).optional(),
+    idempotencyKey: z
+      .string()
+      .trim()
+      .regex(
+        /^[a-zA-Z0-9_-]{16,100}$/,
+        "Invalid submission token."
+      )
+      .optional(),
   })
   .superRefine((val, ctx) => {
     if (!val.phoneSameAsWhatsapp) {

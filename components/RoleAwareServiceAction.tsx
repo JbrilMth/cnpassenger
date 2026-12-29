@@ -27,10 +27,11 @@ export async function RoleAwareServiceAction({
   const matchingDashboardHref =
     targetRole === "customer" ? "/customer" : "/traveler";
 
-  if (!ctx || !ctx.profile) {
-    const helperText = !ctx
-      ? guestHelper
-      : "Finish your contact details next, then go straight to the form.";
+  if (!ctx || !ctx.profile || ctx.profile.status !== "active") {
+    const helperText =
+      !ctx || ctx.profile?.status === "deactivated"
+        ? guestHelper
+        : "Finish your contact details next, then go straight to the form.";
 
     return (
       <div className="space-y-2.5">
@@ -67,7 +68,7 @@ export async function RoleAwareServiceAction({
   const currentWorkspaceHref = getHomePathForRole(ctx.profile.role);
   const currentWorkspaceLabel =
     ctx.profile.role === "admin"
-      ? "Go to Admin panel"
+      ? "My account"
       : ctx.profile.role === "traveler"
         ? "Go to My Trips"
         : "Go to My Requests";
@@ -76,8 +77,9 @@ export async function RoleAwareServiceAction({
   return (
     <div className="max-w-xl rounded-lg border border-border bg-surface p-4 sm:p-5">
       <p className="text-sm font-semibold text-ink">
-        You’re signed in with a {ctx.profile.role} account (@
-        {ctx.profile.username})
+        {ctx.profile.role === "admin"
+          ? `You’re signed in as @${ctx.profile.username}`
+          : `You’re signed in with a ${ctx.profile.role} account (@${ctx.profile.username})`}
       </p>
       <p className="mt-1 text-sm leading-6 text-ink-muted">
         {targetRole === "customer"

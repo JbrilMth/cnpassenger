@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { ApplicationStatus, Profile, Shipment, Trip } from "@/db/schema";
+import { useAdminHref } from "@/components/AdminBasePathContext";
 import { AdminContactMenu } from "@/components/AdminContactMenu";
 import {
   computeArrivalOnDepartureChange,
@@ -33,6 +34,7 @@ export function AdminTripDetailClient({
   homeCountry = HOME_COUNTRY,
   partnerCountries = [],
   returnTo,
+  adminBasePath,
 }: {
   initialTrip: Trip;
   traveler: Profile;
@@ -41,8 +43,10 @@ export function AdminTripDetailClient({
   homeCountry?: RouteCountryOption;
   partnerCountries?: RouteCountryOption[];
   returnTo: string;
+  adminBasePath?: string;
 }) {
   const router = useRouter();
+  const adminHref = useAdminHref(adminBasePath);
   const [trip, setTrip] = useState(initialTrip);
   const [shipmentsList, setShipmentsList] = useState(initialShipments);
   const [deleteImpact, setDeleteImpact] = useState(initialDeleteImpact);
@@ -266,7 +270,11 @@ export function AdminTripDetailClient({
         <nav aria-label="Breadcrumb" className="text-xs text-[#4B616E]">
           <ol className="flex flex-wrap items-center gap-1.5">
             <li>
-              <Link href="/admin" className="hover:text-[#142D3B] hover:underline">
+              <Link
+                href={adminHref()}
+                prefetch={false}
+                className="hover:text-[#142D3B] hover:underline"
+              >
                 Overview
               </Link>
             </li>
@@ -750,7 +758,8 @@ export function AdminTripDetailClient({
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div className="flex items-center gap-2">
                         <Link
-                          href={`/admin/shipments/${s.id}`}
+                          href={adminHref(`/shipments/${s.id}`)}
+                          prefetch={false}
                           className="tabular-nums font-mono font-semibold text-[#AC402A] underline"
                         >
                           {s.referenceCode}
@@ -758,7 +767,8 @@ export function AdminTripDetailClient({
                         <ShipmentStageBadge stage={s.stage} />
                       </div>
                       <Link
-                        href={`/admin/shipments/${s.id}`}
+                        href={adminHref(`/shipments/${s.id}`)}
+                        prefetch={false}
                         className="rounded-md border border-[#142D3B] bg-white px-2.5 py-1 text-xs font-semibold text-[#142D3B] hover:bg-[#142D3B] hover:text-white"
                       >
                         Open shipment
@@ -769,7 +779,8 @@ export function AdminTripDetailClient({
                       Request:{" "}
                       {s.requestId ? (
                         <Link
-                          href={`/admin/requests/${s.requestId}`}
+                          href={adminHref(`/requests/${s.requestId}`)}
+                          prefetch={false}
                           className="tabular-nums font-mono font-semibold text-[#142D3B] underline hover:text-[#AC402A]"
                         >
                           {s.requestRefSnapshot}

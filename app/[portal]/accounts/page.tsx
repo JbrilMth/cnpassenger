@@ -9,12 +9,15 @@ import {
 import { AdminShell } from "@/components/AdminShell";
 import { db } from "@/db";
 import { profiles } from "@/db/schema";
-import { requireActiveProfile } from "@/lib/auth/session";
+import { requireAdminPage } from "@/lib/auth/session";
+import { buildAdminHref } from "@/lib/config/admin-href";
 import { accountStatusSchema, userRoleSchema } from "@/lib/validation/schemas";
 
 async function AdminAccountsContent({
+  params,
   searchParams,
 }: {
+  params: Promise<{ portal: string }>;
   searchParams: Promise<{
     q?: string;
     role?: string;
@@ -22,10 +25,8 @@ async function AdminAccountsContent({
     page?: string;
   }>;
 }) {
-  const { profile } = await requireActiveProfile({
-    roles: ["admin"],
-    nextPath: "/admin/accounts",
-  });
+  const { portal } = await params;
+  const { profile, adminBasePath } = await requireAdminPage(portal);
 
   const sp = await searchParams;
   const q = sp.q?.trim() || "";
@@ -62,9 +63,17 @@ async function AdminAccountsContent({
     .orderBy(desc(profiles.createdAt));
 
   const pagination = paginateList(allRows, sp.page);
+  const accountsBase = buildAdminHref(adminBasePath, "/accounts");
 
   return (
-    <AdminShell profile={profile}>
+    <AdminShell
+      profile={{
+        fullName: profile.fullName,
+        username: profile.username,
+        email: profile.email,
+      }}
+      adminBasePath={adminBasePath}
+    >
       <AdminAccountsClient
         key={`${q}|${role}|${status}|${pagination.page}`}
         initialAccounts={pagination.pageItems}
@@ -112,7 +121,8 @@ async function AdminAccountsContent({
               </button>
               {q || role || status ? (
                 <Link
-                  href="/admin/accounts"
+                  href={accountsBase}
+                  prefetch={false}
                   className="rounded-md border border-border-strong px-2.5 py-2 text-xs font-medium text-[#4B616E]"
                 >
                   Reset
@@ -123,7 +133,7 @@ async function AdminAccountsContent({
         }
         paginationFooter={
           <AdminPaginationBar
-            basePath="/admin/accounts"
+            basePath={accountsBase}
             queryParams={{ q, role, status }}
             page={pagination.page}
             totalPages={pagination.totalPages}
@@ -138,8 +148,10 @@ async function AdminAccountsContent({
 }
 
 export default function AdminAccountsPage({
+  params,
   searchParams,
 }: {
+  params: Promise<{ portal: string }>;
   searchParams: Promise<{
     q?: string;
     role?: string;
@@ -148,14 +160,8 @@ export default function AdminAccountsPage({
   }>;
 }) {
   return (
-    <Suspense
-      fallback={
-        <div className="flex min-h-screen items-center justify-center bg-canvas-ops text-sm text-[#4B616E]">
-          Loading accounts…
-        </div>
-      }
-    >
-      <AdminAccountsContent searchParams={searchParams} />
+    <Suspense fallback={null}>
+      <AdminAccountsContent params={params} searchParams={searchParams} />
     </Suspense>
   );
 }

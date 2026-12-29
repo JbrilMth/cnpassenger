@@ -251,8 +251,8 @@ describe("Public header session lookup and safe auth redirect helpers", () => {
         profile: makeProfile({ role: "admin" }),
       })
     ).toEqual({
-      workspaceHref: "/admin",
-      workspaceLabel: "Admin panel",
+      workspaceHref: "/profile",
+      workspaceLabel: "My account",
     });
   });
 });

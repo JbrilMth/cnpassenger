@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import type { Profile } from "@/db/schema";
+import { useAdminHref } from "@/components/AdminBasePathContext";
 import {
   computeArrivalOnDepartureChange,
   getArrivalCountryOptions,
@@ -16,11 +17,14 @@ export function AdminCreateTripClient({
   travelers,
   homeCountry = HOME_COUNTRY,
   partnerCountries = [],
+  adminBasePath,
 }: {
   travelers: Profile[];
   homeCountry?: RouteCountryOption;
   partnerCountries?: RouteCountryOption[];
+  adminBasePath?: string;
 }) {
+  const adminHref = useAdminHref(adminBasePath);
   const noRoutesAvailable = partnerCountries.length === 0;
   const departureOptions = noRoutesAvailable
     ? []
@@ -114,13 +118,15 @@ export function AdminCreateTripClient({
         </p>
         <div className="mt-5 flex gap-3">
           <Link
-            href={`/admin/trips/${created.id}`}
+            href={adminHref(`/trips/${created.id}`)}
+            prefetch={false}
             className="rounded-md bg-[#AC402A] px-4 py-2 text-sm font-semibold text-white hover:bg-[#913421]"
           >
             Open trip
           </Link>
           <Link
-            href="/admin/trips"
+            href={adminHref("/trips")}
+            prefetch={false}
             className="rounded-md border border-[#D4CEC2] bg-white px-4 py-2 text-sm font-medium text-[#142D3B]"
           >
             Back to Trips
@@ -365,7 +371,8 @@ export function AdminCreateTripClient({
 
       <div className="flex justify-end gap-3">
         <Link
-          href="/admin/trips"
+          href={adminHref("/trips")}
+          prefetch={false}
           className="rounded-md border border-[#D4CEC2] bg-white px-4 py-2 text-sm font-medium text-[#142D3B]"
         >
           Cancel

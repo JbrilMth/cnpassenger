@@ -1,6 +1,7 @@
 import { db } from "@/db";
 import { createExchangeRequest } from "@/lib/domain/exchange";
 import { DomainError } from "@/lib/domain/shipments";
+import { handleUnexpectedApiError } from "@/lib/http/error-redaction";
 import { checkRateLimit, getClientIp } from "@/lib/http/rate-limit";
 import { jsonError, jsonNoStore } from "@/lib/http/responses";
 import { currencyExchangeCreateSchema } from "@/lib/validation/schemas";
@@ -47,6 +48,6 @@ export async function POST(request: Request) {
         fieldErrors: err.fieldErrors,
       });
     }
-    throw err;
+    return handleUnexpectedApiError("api/currency-exchange:POST", err);
   }
 }

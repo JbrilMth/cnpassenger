@@ -1,8 +1,9 @@
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { countries } from "@/db/schema";
-import { requireApiRole } from "@/lib/auth/session";
+import { requireAdminApi } from "@/lib/auth/session";
 import { HOME_COUNTRY_CODE } from "@/lib/domain/routes";
+import { handleUnexpectedApiError } from "@/lib/http/error-redaction";
 import { jsonError, jsonNoStore } from "@/lib/http/responses";
 import { adminUpdateCountrySchema } from "@/lib/validation/schemas";
 
@@ -10,7 +11,7 @@ export async function PATCH(
   request: Request,
   context: { params: Promise<{ code: string }> }
 ) {
-  const auth = await requireApiRole(["admin"]);
+  const auth = await requireAdminApi();
   if (!auth.ok) return auth.response;
 
   const { code: rawCode } = await context.params;
@@ -42,31 +43,35 @@ export async function PATCH(
     });
   }
 
-  const [existing] = await db
-    .select()
-    .from(countries)
-    .where(eq(countries.code, code))
-    .limit(1);
+  try {
+    const [existing] = await db
+      .select()
+      .from(countries)
+      .where(eq(countries.code, code))
+      .limit(1);
 
-  if (!existing) {
-    return jsonError("Country not found.", 404);
+    if (!existing) {
+      return jsonError("Country not found.", 404);
+    }
+
+    if (existing.isHome) {
+      return jsonError(
+        "China (CN) is the permanent home country and cannot be disabled.",
+        409
+      );
+    }
+
+    const [updated] = await db
+      .update(countries)
+      .set({
+        enabled: parsed.data.enabled,
+        updatedAt: new Date(),
+      })
+      .where(eq(countries.code, code))
+      .returning();
+
+    return jsonNoStore({ country: updated });
+  } catch (err) {
+    return handleUnexpectedApiError("api/admin/countries/[code]:PATCH", err);
   }
-
-  if (existing.isHome) {
-    return jsonError(
-      "China (CN) is the permanent home country and cannot be disabled.",
-      409
-    );
-  }
-
-  const [updated] = await db
-    .update(countries)
-    .set({
-      enabled: parsed.data.enabled,
-      updatedAt: new Date(),
-    })
-    .where(eq(countries.code, code))
-    .returning();
-
-  return jsonNoStore({ country: updated });
 }

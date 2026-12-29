@@ -74,6 +74,7 @@ export function AdminPaginationBar({
         {page > 1 ? (
           <Link
             href={buildHref(page - 1)}
+            prefetch={false}
             className="rounded-md border border-border-strong bg-surface px-3 py-1.5 font-medium text-ink hover:bg-surface-subtle"
           >
             Previous
@@ -91,6 +92,7 @@ export function AdminPaginationBar({
         {page < totalPages ? (
           <Link
             href={buildHref(page + 1)}
+            prefetch={false}
             className="rounded-md border border-border-strong bg-surface px-3 py-1.5 font-medium text-ink hover:bg-surface-subtle"
           >
             Next

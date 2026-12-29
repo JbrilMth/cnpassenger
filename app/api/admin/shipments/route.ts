@@ -1,8 +1,9 @@
 import { and, desc, eq, ilike, or } from "drizzle-orm";
 import { db } from "@/db";
 import { shipments } from "@/db/schema";
-import { requireApiRole } from "@/lib/auth/session";
+import { requireAdminApi } from "@/lib/auth/session";
 import { assignRequestToTrip, DomainError } from "@/lib/domain/shipments";
+import { handleUnexpectedApiError } from "@/lib/http/error-redaction";
 import { jsonError, jsonNoStore } from "@/lib/http/responses";
 import {
   assignShipmentSchema,
@@ -10,7 +11,7 @@ import {
 } from "@/lib/validation/schemas";
 
 export async function GET(request: Request) {
-  const auth = await requireApiRole(["admin"]);
+  const auth = await requireAdminApi();
   if (!auth.ok) return auth.response;
 
   const { searchParams } = new URL(request.url);
@@ -41,17 +42,21 @@ export async function GET(request: Request) {
     );
   }
 
-  const rows = await db
-    .select()
-    .from(shipments)
-    .where(conditions.length > 0 ? and(...conditions) : undefined)
-    .orderBy(desc(shipments.assignedAt));
+  try {
+    const rows = await db
+      .select()
+      .from(shipments)
+      .where(conditions.length > 0 ? and(...conditions) : undefined)
+      .orderBy(desc(shipments.assignedAt));
 
-  return jsonNoStore({ shipments: rows });
+    return jsonNoStore({ shipments: rows });
+  } catch (err) {
+    return handleUnexpectedApiError("api/admin/shipments:GET", err);
+  }
 }
 
 export async function POST(request: Request) {
-  const auth = await requireApiRole(["admin"]);
+  const auth = await requireAdminApi();
   if (!auth.ok) return auth.response;
 
   let body: unknown;
@@ -85,6 +90,6 @@ export async function POST(request: Request) {
         { code: "REQUEST_ALREADY_ASSIGNED" }
       );
     }
-    throw err;
+    return handleUnexpectedApiError("api/admin/shipments:POST", err);
   }
 }

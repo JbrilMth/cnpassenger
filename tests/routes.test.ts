@@ -302,16 +302,13 @@ describe("Admin-only authorization on countries endpoints", () => {
   it("rejects non-admin callers on GET/POST /api/admin/countries and PATCH /api/admin/countries/[code]", async () => {
     vi.resetModules();
     vi.doMock("@/lib/auth/session", () => ({
-      requireApiRole: vi.fn(async (roles: string[]) => {
-        expect(roles).toEqual(["admin"]);
-        return {
-          ok: false,
-          response: new Response(
-            JSON.stringify({ error: "You do not have permission for this resource." }),
-            { status: 403 }
-          ),
-        };
-      }),
+      requireAdminApi: vi.fn(async () => ({
+        ok: false,
+        response: new Response(
+          JSON.stringify({ error: "You do not have permission for this resource." }),
+          { status: 403 }
+        ),
+      })),
     }));
 
     const { GET, POST } = await import("@/app/api/admin/countries/route");

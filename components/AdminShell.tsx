@@ -19,12 +19,14 @@ import {
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState } from "react";
+import { AdminBasePathProvider } from "@/components/AdminBasePathContext";
 import { BrandLogo } from "@/components/BrandLogo";
 import { SignOutButton } from "@/components/SignOutButton";
 import type { Profile } from "@/db/schema";
+import { buildAdminHref } from "@/lib/config/admin-href";
 
 interface AdminNavItem {
-  href: string;
+  subpath: string;
   label: string;
   exact: boolean;
   group: "operations" | "settings";
@@ -33,49 +35,49 @@ interface AdminNavItem {
 
 const NAV_ITEMS: AdminNavItem[] = [
   {
-    href: "/admin",
+    subpath: "",
     label: "Overview",
     exact: true,
     group: "operations",
     icon: LayoutDashboard,
   },
   {
-    href: "/admin/requests",
+    subpath: "/requests",
     label: "Delivery requests",
     exact: false,
     group: "operations",
     icon: Package,
   },
   {
-    href: "/admin/trips",
+    subpath: "/trips",
     label: "Traveler trips",
     exact: false,
     group: "operations",
     icon: Plane,
   },
   {
-    href: "/admin/shipments",
+    subpath: "/shipments",
     label: "Shipments",
     exact: false,
     group: "operations",
     icon: Truck,
   },
   {
-    href: "/admin/currency-exchange",
+    subpath: "/currency-exchange",
     label: "Currency exchange",
     exact: false,
     group: "operations",
     icon: ArrowLeftRight,
   },
   {
-    href: "/admin/countries",
+    subpath: "/countries",
     label: "Countries",
     exact: false,
     group: "settings",
     icon: Globe,
   },
   {
-    href: "/admin/accounts",
+    subpath: "/accounts",
     label: "Accounts",
     exact: false,
     group: "settings",
@@ -85,9 +87,11 @@ const NAV_ITEMS: AdminNavItem[] = [
 
 export function AdminShell({
   profile,
+  adminBasePath,
   children,
 }: {
-  profile: Profile;
+  profile: Pick<Profile, "fullName" | "username" | "email">;
+  adminBasePath: string;
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
@@ -182,14 +186,16 @@ export function AdminShell({
     const settingItems = NAV_ITEMS.filter((item) => item.group === "settings");
 
     function renderItem(item: AdminNavItem) {
+      const href = buildAdminHref(adminBasePath, item.subpath);
       const active = item.exact
-        ? pathname === item.href
-        : pathname.startsWith(item.href);
+        ? pathname === href
+        : pathname === href || pathname.startsWith(`${href}/`);
       const Icon = item.icon;
       return (
         <Link
-          key={item.href}
-          href={item.href}
+          key={href}
+          href={href}
+          prefetch={false}
           onClick={onNavigate}
           aria-current={active ? "page" : undefined}
           aria-label={collapsed ? item.label : undefined}
@@ -223,6 +229,7 @@ export function AdminShell({
   }
 
   return (
+    <AdminBasePathProvider basePath={adminBasePath}>
     <div className="flex min-h-screen flex-col bg-canvas-ops text-ink">
       {/* Slim white operational top bar */}
       <header className="sticky top-0 z-30 border-b border-border bg-surface">
@@ -241,7 +248,8 @@ export function AdminShell({
             </button>
 
             <Link
-              href="/admin"
+              href={buildAdminHref(adminBasePath)}
+              prefetch={false}
               className="flex shrink-0 items-center gap-2 rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
             >
               <BrandLogo size="sm" priority />
@@ -342,7 +350,8 @@ export function AdminShell({
                     View public site
                   </Link>
                   <Link
-                    href="/admin/accounts"
+                    href={buildAdminHref(adminBasePath, "/accounts")}
+                    prefetch={false}
                     role="menuitem"
                     onClick={() => setAccountMenuOpenAtPath(null)}
                     className="block rounded-md px-2.5 py-1.5 text-xs font-medium text-ink hover:bg-surface-subtle"
@@ -404,7 +413,11 @@ export function AdminShell({
         >
           {sidebarCollapsed ? (
             <div className="mb-3 flex justify-center border-b border-border pb-3">
-              <BrandLogo variant="icon" size="md" href="/admin" />
+              <BrandLogo
+                variant="icon"
+                size="md"
+                href={buildAdminHref(adminBasePath)}
+              />
             </div>
           ) : null}
 
@@ -484,5 +497,6 @@ export function AdminShell({
         </main>
       </div>
     </div>
+    </AdminBasePathProvider>
   );
 }

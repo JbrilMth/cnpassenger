@@ -1,9 +1,27 @@
 import { getAuth, isNeonAuthConfigured } from "@/lib/auth/server";
-import { NextResponse } from "next/server";
+import { handleUnexpectedApiError } from "@/lib/http/error-redaction";
+import { jsonError, PRIVATE_NO_STORE_HEADERS } from "@/lib/http/responses";
 
 type AuthRouteContext = {
   params: Promise<{ path: string[] }>;
 };
+
+function isManagedAdminAuthPath(segments: string[]): boolean {
+  const first = segments.find((s) => s.trim().length > 0)?.trim().toLowerCase();
+  return first === "admin";
+}
+
+function withNoStoreHeaders(upstream: Response): Response {
+  const headers = new Headers(upstream.headers);
+  headers.set("Cache-Control", PRIVATE_NO_STORE_HEADERS["Cache-Control"]);
+  headers.set("Pragma", PRIVATE_NO_STORE_HEADERS.Pragma);
+  headers.set("Vary", PRIVATE_NO_STORE_HEADERS.Vary);
+  return new Response(upstream.body, {
+    status: upstream.status,
+    statusText: upstream.statusText,
+    headers,
+  });
+}
 
 async function handleAuthMethod(
   method: "GET" | "POST" | "PUT" | "DELETE" | "PATCH",
@@ -11,17 +29,24 @@ async function handleAuthMethod(
   context: AuthRouteContext
 ) {
   if (!isNeonAuthConfigured()) {
-    return NextResponse.json(
-      {
-        error:
-          "Neon Auth is not configured. Set NEON_AUTH_BASE_URL and NEON_AUTH_COOKIE_SECRET in .env.local.",
-      },
-      { status: 503 }
+    return jsonError("Authentication service is temporarily unavailable.", 503);
+  }
+
+  const { path } = await context.params;
+  if (isManagedAdminAuthPath(path ?? [])) {
+    return jsonError(
+      "Direct access to managed auth admin endpoints is disabled.",
+      403
     );
   }
 
-  const handlers = getAuth().handler();
-  return handlers[method](request, context);
+  try {
+    const handlers = getAuth().handler();
+    const response = await handlers[method](request, context);
+    return withNoStoreHeaders(response);
+  } catch (err) {
+    return handleUnexpectedApiError("api/auth", err);
+  }
 }
 
 export async function GET(request: Request, context: AuthRouteContext) {

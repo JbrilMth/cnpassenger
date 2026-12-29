@@ -2,6 +2,7 @@ import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { trips } from "@/db/schema";
 import { requireApiRole } from "@/lib/auth/session";
+import { handleUnexpectedApiError } from "@/lib/http/error-redaction";
 import { jsonError, jsonNoStore } from "@/lib/http/responses";
 
 const UUID_REGEX =
@@ -19,37 +20,39 @@ export async function GET(
     return jsonError("Trip not found.", 404);
   }
 
-  const [trip] = await db
-    .select()
-    .from(trips)
-    .where(and(eq(trips.id, id), eq(trips.travelerProfileId, auth.profile.id)))
-    .limit(1);
+  try {
+    const [trip] = await db
+      .select({
+        id: trips.id,
+        referenceCode: trips.referenceCode,
+        departureCountry: trips.departureCountry,
+        departureCity: trips.departureCity,
+        receivingAddress: trips.receivingAddress,
+        departureDate: trips.departureDate,
+        departureFlightNumber: trips.departureFlightNumber,
+        receivingCutoffDate: trips.receivingCutoffDate,
+        arrivalCountry: trips.arrivalCountry,
+        arrivalCity: trips.arrivalCity,
+        arrivalDate: trips.arrivalDate,
+        arrivalFlightNumber: trips.arrivalFlightNumber,
+        totalCapacityKg: trips.totalCapacityKg,
+        remainingCapacityKg: trips.remainingCapacityKg,
+        pricePerKgRmb: trips.pricePerKgRmb,
+        requirements: trips.requirements,
+        status: trips.status,
+        createdAt: trips.createdAt,
+        updatedAt: trips.updatedAt,
+      })
+      .from(trips)
+      .where(and(eq(trips.id, id), eq(trips.travelerProfileId, auth.profile.id)))
+      .limit(1);
 
-  if (!trip) {
-    return jsonError("Trip not found.", 404);
+    if (!trip) {
+      return jsonError("Trip not found.", 404);
+    }
+
+    return jsonNoStore({ trip });
+  } catch (err) {
+    return handleUnexpectedApiError("api/traveler/trips/[id]:GET", err);
   }
-
-  return jsonNoStore({
-    trip: {
-      id: trip.id,
-      referenceCode: trip.referenceCode,
-      departureCountry: trip.departureCountry,
-      departureCity: trip.departureCity,
-      receivingAddress: trip.receivingAddress,
-      departureDate: trip.departureDate,
-      departureFlightNumber: trip.departureFlightNumber,
-      receivingCutoffDate: trip.receivingCutoffDate,
-      arrivalCountry: trip.arrivalCountry,
-      arrivalCity: trip.arrivalCity,
-      arrivalDate: trip.arrivalDate,
-      arrivalFlightNumber: trip.arrivalFlightNumber,
-      totalCapacityKg: trip.totalCapacityKg,
-      remainingCapacityKg: trip.remainingCapacityKg,
-      pricePerKgRmb: trip.pricePerKgRmb,
-      requirements: trip.requirements,
-      status: trip.status,
-      createdAt: trip.createdAt,
-      updatedAt: trip.updatedAt,
-    },
-  });
 }

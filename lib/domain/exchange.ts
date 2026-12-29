@@ -296,6 +296,17 @@ export async function createExchangeRequest(
         )
         .limit(1);
       if (existing) {
+        const samePayload =
+          existing.wechatId.toLowerCase() ===
+            input.wechatId.trim().toLowerCase() &&
+          existing.amountOffered === normalizedAmount;
+        if (!samePayload) {
+          throw new DomainError(
+            "Submission conflict. Please refresh and try again.",
+            409,
+            "IDEMPOTENCY_CONFLICT"
+          );
+        }
         return toPublicSummary(existing);
       }
     }

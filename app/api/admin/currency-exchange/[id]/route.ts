@@ -1,9 +1,10 @@
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { currencyExchangeRequests } from "@/db/schema";
-import { requireApiRole } from "@/lib/auth/session";
+import { requireAdminApi } from "@/lib/auth/session";
 import { updateExchangeRequestAdmin } from "@/lib/domain/exchange";
 import { DomainError } from "@/lib/domain/shipments";
+import { handleUnexpectedApiError } from "@/lib/http/error-redaction";
 import { jsonError, jsonNoStore } from "@/lib/http/responses";
 import { adminCurrencyExchangeUpdateSchema } from "@/lib/validation/schemas";
 
@@ -14,7 +15,7 @@ export async function GET(
   _request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireApiRole(["admin"]);
+  const auth = await requireAdminApi();
   if (!auth.ok) return auth.response;
 
   const { id } = await context.params;
@@ -22,24 +23,28 @@ export async function GET(
     return jsonError("Currency exchange request not found.", 404);
   }
 
-  const [row] = await db
-    .select()
-    .from(currencyExchangeRequests)
-    .where(eq(currencyExchangeRequests.id, id))
-    .limit(1);
+  try {
+    const [row] = await db
+      .select()
+      .from(currencyExchangeRequests)
+      .where(eq(currencyExchangeRequests.id, id))
+      .limit(1);
 
-  if (!row) {
-    return jsonError("Currency exchange request not found.", 404);
+    if (!row) {
+      return jsonError("Currency exchange request not found.", 404);
+    }
+
+    return jsonNoStore({ request: row });
+  } catch (err) {
+    return handleUnexpectedApiError("api/admin/currency-exchange/[id]:GET", err);
   }
-
-  return jsonNoStore({ request: row });
 }
 
 export async function PATCH(
   request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
-  const auth = await requireApiRole(["admin"]);
+  const auth = await requireAdminApi();
   if (!auth.ok) return auth.response;
 
   const { id } = await context.params;
@@ -68,6 +73,9 @@ export async function PATCH(
     if (err instanceof DomainError) {
       return jsonError(err.message, err.statusCode, { code: err.code });
     }
-    throw err;
+    return handleUnexpectedApiError(
+      "api/admin/currency-exchange/[id]:PATCH",
+      err
+    );
   }
 }

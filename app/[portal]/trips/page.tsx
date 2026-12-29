@@ -11,13 +11,16 @@ import { StatusBadge } from "@/components/StatusBadge";
 import { AlertBanner, buttonClass } from "@/components/ui/primitives";
 import { db } from "@/db";
 import { type Profile, profiles, type Trip, trips } from "@/db/schema";
-import { requireActiveProfile } from "@/lib/auth/session";
+import { requireAdminPage } from "@/lib/auth/session";
+import { buildAdminHref } from "@/lib/config/admin-href";
 import { formatDecimalDisplay, formatRmb } from "@/lib/domain/format";
 import { applicationStatusSchema } from "@/lib/validation/schemas";
 
 async function AdminTripsContent({
+  params,
   searchParams,
 }: {
+  params: Promise<{ portal: string }>;
   searchParams: Promise<{
     q?: string;
     route?: string;
@@ -25,10 +28,8 @@ async function AdminTripsContent({
     page?: string;
   }>;
 }) {
-  const { profile } = await requireActiveProfile({
-    roles: ["admin"],
-    nextPath: "/admin/trips",
-  });
+  const { portal } = await params;
+  const { profile, adminBasePath } = await requireAdminPage(portal);
 
   const sp = await searchParams;
   const q = sp.q?.trim() || "";
@@ -82,6 +83,7 @@ async function AdminTripsContent({
 
   const pagination = paginateList(allRows, sp.page);
   const rows = pagination.pageItems;
+  const tripsBase = buildAdminHref(adminBasePath, "/trips");
 
   const currentQuery = new URLSearchParams();
   if (q) currentQuery.set("q", q);
@@ -89,11 +91,18 @@ async function AdminTripsContent({
   if (status) currentQuery.set("status", status);
   if (pagination.page > 1) currentQuery.set("page", String(pagination.page));
   const returnTo = currentQuery.toString()
-    ? `/admin/trips?${currentQuery.toString()}`
-    : "/admin/trips";
+    ? `${tripsBase}?${currentQuery.toString()}`
+    : tripsBase;
 
   return (
-    <AdminShell profile={profile}>
+    <AdminShell
+      profile={{
+        fullName: profile.fullName,
+        username: profile.username,
+        email: profile.email,
+      }}
+      adminBasePath={adminBasePath}
+    >
       <div className="space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
@@ -106,7 +115,8 @@ async function AdminTripsContent({
             </p>
           </div>
           <Link
-            href="/admin/trips/new"
+            href={buildAdminHref(adminBasePath, "/trips/new")}
+            prefetch={false}
             className={buttonClass({ variant: "primary", size: "md" })}
           >
             New trip on behalf
@@ -122,6 +132,7 @@ async function AdminTripsContent({
             action={
               <Link
                 href={returnTo}
+                prefetch={false}
                 className={buttonClass({ variant: "secondary", size: "sm" })}
               >
                 Try again
@@ -152,7 +163,7 @@ async function AdminTripsContent({
                 </thead>
                 <tbody className="divide-y divide-border">
                   {rows.map(({ trip, traveler }) => {
-                    const detailHref = `/admin/trips/${trip.id}?returnTo=${encodeURIComponent(returnTo)}`;
+                    const detailHref = `${buildAdminHref(adminBasePath, `/trips/${trip.id}`)}?returnTo=${encodeURIComponent(returnTo)}`;
                     const needsReview = trip.status === "Submitted";
                     return (
                       <tr
@@ -218,7 +229,7 @@ async function AdminTripsContent({
 
             <div className="space-y-3 md:hidden">
               {rows.map(({ trip, traveler }) => {
-                const detailHref = `/admin/trips/${trip.id}?returnTo=${encodeURIComponent(returnTo)}`;
+                const detailHref = `${buildAdminHref(adminBasePath, `/trips/${trip.id}`)}?returnTo=${encodeURIComponent(returnTo)}`;
                 const needsReview = trip.status === "Submitted";
                 return (
                   <div
@@ -266,7 +277,7 @@ async function AdminTripsContent({
             </div>
 
             <AdminPaginationBar
-              basePath="/admin/trips"
+              basePath={tripsBase}
               queryParams={{ q, route, status }}
               page={pagination.page}
               totalPages={pagination.totalPages}
@@ -282,8 +293,10 @@ async function AdminTripsContent({
 }
 
 export default function AdminTripsPage({
+  params,
   searchParams,
 }: {
+  params: Promise<{ portal: string }>;
   searchParams: Promise<{
     q?: string;
     route?: string;
@@ -292,14 +305,8 @@ export default function AdminTripsPage({
   }>;
 }) {
   return (
-    <Suspense
-      fallback={
-        <div className="flex min-h-screen items-center justify-center bg-canvas-ops text-sm text-ink-muted">
-          Loading traveler trips…
-        </div>
-      }
-    >
-      <AdminTripsContent searchParams={searchParams} />
+    <Suspense fallback={null}>
+      <AdminTripsContent params={params} searchParams={searchParams} />
     </Suspense>
   );
 }

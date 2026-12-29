@@ -8,11 +8,27 @@ async function ProfileContent() {
     nextPath: "/profile",
   });
 
+  const editableProfile = {
+    email: profile.email,
+    role: profile.role,
+    username: profile.username,
+    fullName: profile.fullName,
+    phoneCode: profile.phoneCode,
+    phoneNumber: profile.phoneNumber,
+    whatsappSameAsPhone: profile.whatsappSameAsPhone,
+    whatsappCode: profile.whatsappCode,
+    whatsappNumber: profile.whatsappNumber,
+    wechatId: profile.wechatId,
+  };
+
   return (
     <div className="flex min-h-screen flex-col bg-canvas">
-      <WorkspaceHeader profile={profile} activeSection="profile" />
+      <WorkspaceHeader
+        profile={{ role: profile.role, username: profile.username }}
+        activeSection="profile"
+      />
       <main className="mx-auto w-full max-w-[760px] flex-1 px-5 py-8 sm:px-6">
-        <ProfileSettingsForm profile={profile} />
+        <ProfileSettingsForm profile={editableProfile} />
       </main>
     </div>
   );

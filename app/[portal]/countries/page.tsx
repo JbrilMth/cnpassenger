@@ -5,13 +5,16 @@ import { AdminCountriesClient } from "@/components/AdminCountriesClient";
 import { AdminShell } from "@/components/AdminShell";
 import { db } from "@/db";
 import { countries, requests, trips } from "@/db/schema";
-import { requireActiveProfile } from "@/lib/auth/session";
+import { requireAdminPage } from "@/lib/auth/session";
+import { buildAdminHref } from "@/lib/config/admin-href";
 
-async function AdminCountriesContent() {
-  const { profile } = await requireActiveProfile({
-    roles: ["admin"],
-    nextPath: "/admin/countries",
-  });
+async function AdminCountriesContent({
+  params,
+}: {
+  params: Promise<{ portal: string }>;
+}) {
+  const { portal } = await params;
+  const { profile, adminBasePath } = await requireAdminPage(portal);
 
   const [countriesList, reviewTrips, reviewRequests] = await Promise.all([
     db
@@ -29,7 +32,14 @@ async function AdminCountriesContent() {
   ]);
 
   return (
-    <AdminShell profile={profile}>
+    <AdminShell
+      profile={{
+        fullName: profile.fullName,
+        username: profile.username,
+        email: profile.email,
+      }}
+      adminBasePath={adminBasePath}
+    >
       <div className="space-y-6">
         <AdminCountriesClient initialCountries={countriesList} />
 
@@ -46,7 +56,8 @@ async function AdminCountriesContent() {
               {reviewTrips.map((t) => (
                 <Link
                   key={t.id}
-                  href={`/admin/trips/${t.id}`}
+                  href={buildAdminHref(adminBasePath, `/trips/${t.id}`)}
+                  prefetch={false}
                   className="rounded border border-[#78350F]/30 bg-white px-2.5 py-1 font-mono text-xs font-semibold text-[#142D3B] underline"
                 >
                   {t.referenceCode}
@@ -55,7 +66,8 @@ async function AdminCountriesContent() {
               {reviewRequests.map((r) => (
                 <Link
                   key={r.id}
-                  href={`/admin/requests/${r.id}`}
+                  href={buildAdminHref(adminBasePath, `/requests/${r.id}`)}
+                  prefetch={false}
                   className="rounded border border-[#78350F]/30 bg-white px-2.5 py-1 font-mono text-xs font-semibold text-[#142D3B] underline"
                 >
                   {r.referenceCode}
@@ -69,16 +81,14 @@ async function AdminCountriesContent() {
   );
 }
 
-export default function AdminCountriesPage() {
+export default function AdminCountriesPage({
+  params,
+}: {
+  params: Promise<{ portal: string }>;
+}) {
   return (
-    <Suspense
-      fallback={
-        <div className="flex min-h-screen items-center justify-center bg-canvas-ops text-sm text-[#4B616E]">
-          Loading countries…
-        </div>
-      }
-    >
-      <AdminCountriesContent />
+    <Suspense fallback={null}>
+      <AdminCountriesContent params={params} />
     </Suspense>
   );
 }
