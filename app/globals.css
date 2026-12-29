@@ -1,26 +1,153 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  /* Brand & surface foundations (CNPassengers source of truth) */
+  --cnp-canvas: #f8f6f1;
+  --cnp-canvas-soft: #f4f0e7;
+  --cnp-canvas-ops: #f4f3ef;
+  --cnp-surface: #ffffff;
+  --cnp-surface-subtle: #faf8f4;
+  --cnp-paper: #fdfbf6;
+  --cnp-paper-edge: #ece5d7;
+
+  /* Ink / typography */
+  --cnp-text: #142d3b;
+  --cnp-text-muted: #4b616e;
+  --cnp-text-subtle: #546a76;
+
+  /* Borders & dividers */
+  --cnp-border: #e2ddd2;
+  --cnp-border-strong: #d4cec2;
+  --cnp-border-subtle: #eae6dc;
+
+  /* Primary brand accent (burnt orange) & deep navy */
+  --cnp-accent: #ac402a;
+  --cnp-accent-hover: #933522;
+  --cnp-accent-tint: #fdf2ef;
+  --cnp-navy: #142d3b;
+  --cnp-navy-hover: #0e202a;
+  --cnp-focus: #142d3b;
+
+  /* Accessible semantic status colors (WCAG 2.2 AA+) */
+  --cnp-success-bg: #ecfdf5;
+  --cnp-success-border: #6ee7b7;
+  --cnp-success-text: #065f46;
+
+  --cnp-warning-bg: #fef3c7;
+  --cnp-warning-border: #eab308;
+  --cnp-warning-text: #78350f;
+
+  --cnp-danger-bg: #fef2f2;
+  --cnp-danger-border: #fca5a5;
+  --cnp-danger-text: #991b1b;
+
+  --cnp-info-bg: #edf2f6;
+  --cnp-info-border: #cbd6df;
+  --cnp-info-text: #142d3b;
+
+  --cnp-neutral-bg: #f3f1ec;
+  --cnp-neutral-border: #d4cec2;
+  --cnp-neutral-text: #4b5563;
+
+  /* Motion */
+  --cnp-duration-fast: 150ms;
+  --cnp-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+
+  /* Legacy aliases retained for compatibility */
+  --background: var(--cnp-canvas);
+  --foreground: var(--cnp-text);
+  --surface: var(--cnp-surface);
+  --border-neutral: var(--cnp-border);
+  --accent: var(--cnp-accent);
+  --accent-hover: var(--cnp-accent-hover);
+  --navy: var(--cnp-navy);
+  --navy-muted: var(--cnp-text-muted);
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
+  --color-background: var(--cnp-canvas);
+  --color-foreground: var(--cnp-text);
+  --color-canvas: var(--cnp-canvas);
+  --color-canvas-soft: var(--cnp-canvas-soft);
+  --color-canvas-ops: var(--cnp-canvas-ops);
+  --color-surface: var(--cnp-surface);
+  --color-surface-subtle: var(--cnp-surface-subtle);
+  --color-paper: var(--cnp-paper);
+  --color-paper-edge: var(--cnp-paper-edge);
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+  --color-ink: var(--cnp-text);
+  --color-ink-muted: var(--cnp-text-muted);
+  --color-ink-subtle: var(--cnp-text-subtle);
+
+  --color-border: var(--cnp-border);
+  --color-border-strong: var(--cnp-border-strong);
+  --color-border-subtle: var(--cnp-border-subtle);
+
+  --color-accent: var(--cnp-accent);
+  --color-accent-hover: var(--cnp-accent-hover);
+  --color-accent-tint: var(--cnp-accent-tint);
+  --color-navy: var(--cnp-navy);
+  --color-navy-hover: var(--cnp-navy-hover);
+  --color-focus: var(--cnp-focus);
+
+  --color-success-bg: var(--cnp-success-bg);
+  --color-success-border: var(--cnp-success-border);
+  --color-success-text: var(--cnp-success-text);
+  --color-warning-bg: var(--cnp-warning-bg);
+  --color-warning-border: var(--cnp-warning-border);
+  --color-warning-text: var(--cnp-warning-text);
+  --color-danger-bg: var(--cnp-danger-bg);
+  --color-danger-border: var(--cnp-danger-border);
+  --color-danger-text: var(--cnp-danger-text);
+  --color-info-bg: var(--cnp-info-bg);
+  --color-info-border: var(--cnp-info-border);
+  --color-info-text: var(--cnp-info-text);
+  --color-neutral-bg: var(--cnp-neutral-bg);
+  --color-neutral-border: var(--cnp-neutral-border);
+  --color-neutral-text: var(--cnp-neutral-text);
+
+  --font-sans: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  --font-serif: var(--font-newsreader), Georgia, Cambria, "Times New Roman", serif;
 }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  background: var(--cnp-canvas);
+  color: var(--cnp-text);
+  font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
+/* Consistent accessible focus indicator across keyboard navigation */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--cnp-focus);
+  outline-offset: 2px;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes quote-figure-fade {
+  from {
+    opacity: 0.25;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.quote-figure-fade {
+  animation: quote-figure-fade var(--cnp-duration-fast) var(--cnp-ease-standard);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
