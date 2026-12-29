@@ -6,8 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   AuthStepIndicator,
   describeAuthDestination,
-  REGISTER_STEPS,
-  SIGN_IN_STEPS,
+  getAuthSteps,
 } from "@/components/AuthShell";
 import {
   AlertBanner,
@@ -17,6 +16,17 @@ import {
 } from "@/components/ui/primitives";
 import { authClient, isAuthError } from "@/lib/auth/client-exports";
 import { resolveSafeNextPath } from "@/lib/auth/redirects";
+import {
+  DEFAULT_LOCALE,
+  localizePublicPath,
+  type Locale,
+} from "@/lib/i18n/config";
+import {
+  clearFormDraft,
+  hydrateFormDraftOnMount,
+  setFormDraft,
+} from "@/lib/i18n/form-draft-store";
+import { getMessages, type PublicMessages } from "@/lib/i18n/messages";
 
 interface AuthEmailOtpFormProps {
   mode: "sign-in" | "register";
@@ -24,18 +34,34 @@ interface AuthEmailOtpFormProps {
   nextPath?: string | null;
   errorBanner?: string | null;
   authConfigured: boolean;
+  locale?: Locale;
 }
 
-function formatOtpErrorMessage(rawMessage?: string | null): string {
-  const msg = rawMessage?.trim() ?? "";
-  const lower = msg.toLowerCase();
+type AuthErrorKey = keyof PublicMessages["auth"]["errors"];
+type AuthInfoKey = "codeSent" | "newCodeSent";
+
+interface AuthOtpDraft {
+  mode: "sign-in" | "register";
+  selectedRole: "traveler" | "customer" | null;
+  email: string;
+  step: "email" | "code";
+  errorKey: AuthErrorKey | null;
+  infoKey: AuthInfoKey | null;
+}
+
+function classifyOtpErrorKey(rawMessage?: string | null): AuthErrorKey {
+  const lower = (rawMessage?.trim() ?? "").toLowerCase();
   if (lower.includes("expired")) {
-    return "This verification code has expired. Request a new code below.";
+    return "otpExpired";
   }
-  if (lower.includes("invalid") || lower.includes("incorrect") || lower.includes("wrong")) {
-    return "That verification code doesn’t match. Check the latest email or request a new code.";
+  if (
+    lower.includes("invalid") ||
+    lower.includes("incorrect") ||
+    lower.includes("wrong")
+  ) {
+    return "otpInvalid";
   }
-  return msg || "Invalid or expired verification code. Please try again or request a new code.";
+  return "otpFallback";
 }
 
 export function AuthEmailOtpForm({
@@ -44,8 +70,11 @@ export function AuthEmailOtpForm({
   nextPath,
   errorBanner,
   authConfigured,
+  locale = DEFAULT_LOCALE,
 }: AuthEmailOtpFormProps) {
   const router = useRouter();
+  const t = getMessages(locale).auth;
+
   const [selectedRole, setSelectedRole] = useState<
     "traveler" | "customer" | null
   >(initialRole ?? null);
@@ -55,15 +84,48 @@ export function AuthEmailOtpForm({
   const [busyAction, setBusyAction] = useState<
     "send" | "verify" | "resend" | null
   >(null);
-  const [error, setError] = useState<string | null>(errorBanner ?? null);
-  const [info, setInfo] = useState<string | null>(null);
+  const [errorKey, setErrorKey] = useState<AuthErrorKey | null>(null);
+  const [rawError, setRawError] = useState<string | null>(errorBanner ?? null);
+  const [infoKey, setInfoKey] = useState<AuthInfoKey | null>(null);
 
   const emailRef = useRef<HTMLInputElement>(null);
   const otpRef = useRef<HTMLInputElement>(null);
 
   const isRegister = mode === "register";
   const busy = busyAction !== null;
-  const destinationLabel = describeAuthDestination(nextPath);
+  const destinationLabel = describeAuthDestination(nextPath, locale);
+
+  // Restore non-OTP auth form progress after EN <-> FR switch (OTPs are never stored)
+  useEffect(() => {
+    return hydrateFormDraftOnMount<AuthOtpDraft>("auth-otp", (draft) => {
+      if (draft.mode !== mode) return;
+      if (draft.selectedRole) setSelectedRole(draft.selectedRole);
+      if (draft.email) setEmail(draft.email);
+      if (draft.step === "code") setStep("code");
+      if (draft.errorKey) {
+        setErrorKey(draft.errorKey);
+        setRawError(null);
+      }
+      if (draft.infoKey) setInfoKey(draft.infoKey);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Keep non-OTP progress in RAM only (OTPs never leave React component state)
+  useEffect(() => {
+    if (email || step === "code" || errorKey || infoKey || selectedRole !== (initialRole ?? null)) {
+      setFormDraft<AuthOtpDraft>("auth-otp", {
+        mode,
+        selectedRole,
+        email,
+        step,
+        errorKey,
+        infoKey,
+      });
+    } else {
+      clearFormDraft("auth-otp");
+    }
+  }, [mode, selectedRole, email, step, errorKey, infoKey, initialRole]);
 
   useEffect(() => {
     if (step === "code") {
@@ -71,19 +133,28 @@ export function AuthEmailOtpForm({
     }
   }, [step]);
 
+  const displayedError = errorKey ? t.errors[errorKey] : rawError;
+  const displayedInfo =
+    infoKey === "codeSent"
+      ? `${t.codeSentPrefix} ${email}.`
+      : infoKey === "newCodeSent"
+        ? `${t.newCodeSentPrefix} ${email}.`
+        : null;
+
   async function handleSendCode(e: React.FormEvent) {
     e.preventDefault();
-    setError(null);
-    setInfo(null);
+    setErrorKey(null);
+    setRawError(null);
+    setInfoKey(null);
 
     if (isRegister && !selectedRole) {
-      setError("Please choose Traveler or Customer before continuing.");
+      setErrorKey("chooseRoleBeforeContinuing");
       return;
     }
 
     const trimmedEmail = email.trim().toLowerCase();
     if (!trimmedEmail) {
-      setError("Email address is required.");
+      setErrorKey("emailRequired");
       emailRef.current?.focus();
       return;
     }
@@ -95,17 +166,25 @@ export function AuthEmailOtpForm({
         type: "sign-in",
       });
       if (result?.error) {
-        setError(result.error.message || "Could not send verification code.");
+        if (locale === "fr") {
+          setErrorKey("couldNotSendCode");
+        } else {
+          setRawError(result.error.message || t.errors.couldNotSendCode);
+        }
         return;
       }
       setEmail(trimmedEmail);
       setStep("code");
-      setInfo(`We sent a 6-digit verification code to ${trimmedEmail}.`);
+      setInfoKey("codeSent");
     } catch (err) {
       if (isAuthError(err)) {
-        setError(err.message || "Could not send verification code.");
+        if (locale === "fr") {
+          setErrorKey("couldNotSendCode");
+        } else {
+          setRawError(err.message || t.errors.couldNotSendCode);
+        }
       } else {
-        setError("Unable to reach the authentication service. Please try again.");
+        setErrorKey("authServiceUnreachable");
       }
     } finally {
       setBusyAction(null);
@@ -114,12 +193,13 @@ export function AuthEmailOtpForm({
 
   async function handleVerifyCode(e: React.FormEvent) {
     e.preventDefault();
-    setError(null);
-    setInfo(null);
+    setErrorKey(null);
+    setRawError(null);
+    setInfoKey(null);
 
     const code = otp.trim();
     if (!code) {
-      setError("Enter the verification code sent to your email.");
+      setErrorKey("otpRequired");
       otpRef.current?.focus();
       return;
     }
@@ -132,18 +212,22 @@ export function AuthEmailOtpForm({
       });
 
       if (result?.error) {
-        setError(formatOtpErrorMessage(result.error.message));
+        setErrorKey(classifyOtpErrorKey(result.error.message));
         otpRef.current?.focus();
         return;
       }
 
-      const meRes = await fetch("/api/profile", { cache: "no-store" });
+      const meRes = await fetch("/api/profile", {
+        cache: "no-store",
+        headers: { "x-cnp-locale": locale },
+      });
       if (meRes.status === 403) {
-        const body = await meRes.json().catch(() => null);
-        setError(body?.error || "Your account has been deactivated.");
+        setErrorKey("deactivatedAccount");
         await authClient.signOut().catch(() => {});
         return;
       }
+
+      clearFormDraft("auth-otp");
 
       if (meRes.ok) {
         const data = (await meRes.json()) as {
@@ -159,15 +243,17 @@ export function AuthEmailOtpForm({
       const params = new URLSearchParams();
       if (selectedRole) params.set("role", selectedRole);
       if (nextPath) params.set("next", nextPath);
-      router.push(
-        `/onboarding${params.toString() ? `?${params.toString()}` : ""}`
+      const onboardingPath = localizePublicPath(
+        `/onboarding${params.toString() ? `?${params.toString()}` : ""}`,
+        locale
       );
+      router.push(onboardingPath);
       router.refresh();
     } catch (err) {
       if (isAuthError(err)) {
-        setError(formatOtpErrorMessage(err.message));
+        setErrorKey(classifyOtpErrorKey(err.message));
       } else {
-        setError("Verification failed. Please try again.");
+        setErrorKey("verificationFailed");
       }
       otpRef.current?.focus();
     } finally {
@@ -176,8 +262,9 @@ export function AuthEmailOtpForm({
   }
 
   async function handleResend() {
-    setError(null);
-    setInfo(null);
+    setErrorKey(null);
+    setRawError(null);
+    setInfoKey(null);
     setBusyAction("resend");
     try {
       const result = await authClient.emailOtp.sendVerificationOtp({
@@ -185,13 +272,17 @@ export function AuthEmailOtpForm({
         type: "sign-in",
       });
       if (result?.error) {
-        setError(result.error.message || "Could not resend verification code.");
+        if (locale === "fr") {
+          setErrorKey("couldNotResendCode");
+        } else {
+          setRawError(result.error.message || t.errors.couldNotResendCode);
+        }
       } else {
-        setInfo(`A new verification code has been sent to ${email}.`);
+        setInfoKey("newCodeSent");
         otpRef.current?.focus();
       }
     } catch {
-      setError("Could not resend verification code. Please try again.");
+      setErrorKey("couldNotResendCode");
     } finally {
       setBusyAction(null);
     }
@@ -204,24 +295,26 @@ export function AuthEmailOtpForm({
     ? `?${switchParams.toString()}`
     : "";
 
+  const signInHref = localizePublicPath(`/auth/sign-in${switchQs}`, locale);
+  const registerHref = localizePublicPath(`/auth/register${switchQs}`, locale);
+
   return (
     <div className="w-full max-w-[460px] rounded-xl border border-border bg-surface p-6 sm:p-8">
       <AuthStepIndicator
-        steps={isRegister ? REGISTER_STEPS : SIGN_IN_STEPS}
+        steps={getAuthSteps(mode, locale)}
         activeStepId={step}
+        locale={locale}
       />
 
       <div className="mb-6">
         <p className="text-xs font-semibold uppercase tracking-[0.14em] text-accent">
-          {isRegister ? "Registration" : "Sign in"}
+          {isRegister ? t.register.eyebrow : t.signIn.eyebrow}
         </p>
         <h1 className="mt-1.5 text-2xl font-semibold tracking-tight text-ink">
-          {isRegister ? "Create your account" : "Sign in to CNPassengers"}
+          {isRegister ? t.register.heading : t.signIn.heading}
         </h1>
         <p className="mt-1.5 text-sm leading-6 text-ink-muted">
-          {isRegister
-            ? "Verify your email with a one-time code, then add your private contact details."
-            : "Enter your email address to receive a one-time sign-in code."}
+          {isRegister ? t.register.subtitle : t.signIn.subtitle}
         </p>
       </div>
 
@@ -233,78 +326,98 @@ export function AuthEmailOtpForm({
 
       {!authConfigured ? (
         <AlertBanner tone="warning" className="mb-5 text-xs">
-          Authentication is temporarily unavailable in this environment. Please
-          try again later.
+          {t.authUnavailableBanner}
         </AlertBanner>
       ) : null}
 
       {isRegister ? (
         <div className="mb-6">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-sm font-medium text-ink">Account role</span>
+            <span className="text-sm font-medium text-ink">
+              {t.register.accountRoleLabel}
+            </span>
             {initialRole ? (
-              <span className="text-xs text-ink-subtle">Pre-selected</span>
+              <span className="text-xs text-ink-subtle">
+                {t.register.preselectedBadge}
+              </span>
             ) : null}
           </div>
           <div className="mt-2 grid grid-cols-2 gap-2.5">
             <button
               type="button"
               aria-pressed={selectedRole === "traveler"}
-              onClick={() => setSelectedRole("traveler")}
+              onClick={() => {
+                setSelectedRole("traveler");
+                if (errorKey === "chooseRoleBeforeContinuing") setErrorKey(null);
+              }}
               className={`min-h-[60px] cursor-pointer rounded-md border px-3 py-2.5 text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${
                 selectedRole === "traveler"
                   ? "border-accent bg-accent-tint text-ink"
                   : "border-border-strong bg-surface-subtle text-ink-muted hover:border-navy"
               }`}
             >
-              <div className="text-sm font-semibold text-ink">Traveler</div>
+              <div className="text-sm font-semibold text-ink">
+                {t.register.travelerTitle}
+              </div>
               <div className="mt-0.5 text-xs text-ink-muted">
-                Offer spare kilos
+                {t.register.travelerSubtitle}
               </div>
             </button>
 
             <button
               type="button"
               aria-pressed={selectedRole === "customer"}
-              onClick={() => setSelectedRole("customer")}
+              onClick={() => {
+                setSelectedRole("customer");
+                if (errorKey === "chooseRoleBeforeContinuing") setErrorKey(null);
+              }}
               className={`min-h-[60px] cursor-pointer rounded-md border px-3 py-2.5 text-left transition-colors duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${
                 selectedRole === "customer"
                   ? "border-accent bg-accent-tint text-ink"
                   : "border-border-strong bg-surface-subtle text-ink-muted hover:border-navy"
               }`}
             >
-              <div className="text-sm font-semibold text-ink">Customer</div>
-              <div className="mt-0.5 text-xs text-ink-muted">Send an item</div>
+              <div className="text-sm font-semibold text-ink">
+                {t.register.customerTitle}
+              </div>
+              <div className="mt-0.5 text-xs text-ink-muted">
+                {t.register.customerSubtitle}
+              </div>
             </button>
           </div>
         </div>
       ) : selectedRole ? (
         <div className="mb-5 rounded-lg border border-border bg-canvas px-3.5 py-2.5 text-xs text-ink">
-          Continuing as{" "}
-          <span className="font-semibold capitalize">{selectedRole}</span>.
+          {t.continuingAsPrefix}{" "}
+          <span className="font-semibold">
+            {selectedRole === "traveler"
+              ? t.roleWordTraveler
+              : t.roleWordCustomer}
+          </span>
+          .
         </div>
       ) : null}
 
-      {error ? (
+      {displayedError ? (
         <AlertBanner tone="error" className="mb-4">
-          {error}
+          {displayedError}
         </AlertBanner>
       ) : null}
 
-      {info ? (
+      {displayedInfo ? (
         <AlertBanner tone="info" className="mb-4">
-          {info}
+          {displayedInfo}
         </AlertBanner>
       ) : null}
 
       {step === "email" ? (
-        <form onSubmit={handleSendCode} className="space-y-4">
+        <form onSubmit={handleSendCode} noValidate className="space-y-4">
           <div>
             <label
               htmlFor="auth-email"
               className="block text-sm font-medium text-ink"
             >
-              Email address
+              {t.emailLabel}
             </label>
             <input
               ref={emailRef}
@@ -312,8 +425,11 @@ export function AuthEmailOtpForm({
               type="email"
               autoComplete="email"
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="name@example.com"
+              onChange={(e) => {
+                setEmail(e.target.value);
+                if (errorKey === "emailRequired") setErrorKey(null);
+              }}
+              placeholder={t.emailPlaceholder}
               required
               className={`mt-1.5 ${fieldClass()}`}
             />
@@ -328,30 +444,31 @@ export function AuthEmailOtpForm({
               fullWidth: true,
             })}
           >
-            {busyAction === "send" ? "Sending code…" : "Send verification code"}
+            {busyAction === "send" ? t.sendingCodeButton : t.sendCodeButton}
           </button>
         </form>
       ) : (
-        <form onSubmit={handleVerifyCode} className="space-y-4">
+        <form onSubmit={handleVerifyCode} noValidate className="space-y-4">
           <div>
             <div className="flex items-center justify-between gap-2">
               <label
                 htmlFor="auth-otp"
                 className="block text-sm font-medium text-ink"
               >
-                Email verification code
+                {t.otpLabel}
               </label>
               <button
                 type="button"
                 onClick={() => {
                   setStep("email");
                   setOtp("");
-                  setError(null);
-                  setInfo(null);
+                  setErrorKey(null);
+                  setRawError(null);
+                  setInfoKey(null);
                 }}
                 className="cursor-pointer text-xs font-medium text-ink-muted underline hover:text-ink"
               >
-                Change email
+                {t.changeEmailButton}
               </button>
             </div>
             <input
@@ -361,8 +478,11 @@ export function AuthEmailOtpForm({
               inputMode="numeric"
               autoComplete="one-time-code"
               value={otp}
-              onChange={(e) => setOtp(e.target.value)}
-              placeholder="Enter 6-digit code"
+              onChange={(e) => {
+                setOtp(e.target.value);
+                if (errorKey === "otpRequired") setErrorKey(null);
+              }}
+              placeholder={t.otpPlaceholder}
               required
               className={`mt-1.5 font-mono text-base tracking-widest placeholder:font-sans placeholder:text-sm placeholder:tracking-normal ${fieldClass({ tabular: true })}`}
             />
@@ -377,7 +497,7 @@ export function AuthEmailOtpForm({
               fullWidth: true,
             })}
           >
-            {busyAction === "verify" ? "Verifying…" : "Verify and continue"}
+            {busyAction === "verify" ? t.verifyingButton : t.verifyButton}
           </button>
 
           <div className="pt-1 text-center">
@@ -387,9 +507,7 @@ export function AuthEmailOtpForm({
               disabled={busy}
               className="inline-flex min-h-[36px] cursor-pointer items-center text-xs font-semibold text-ink underline decoration-accent/70 underline-offset-4 hover:text-accent disabled:opacity-50"
             >
-              {busyAction === "resend"
-                ? "Sending a new code…"
-                : "Resend verification code"}
+              {busyAction === "resend" ? t.resendingButton : t.resendButton}
             </button>
           </div>
         </form>
@@ -398,16 +516,16 @@ export function AuthEmailOtpForm({
       <div className="mt-6 border-t border-border pt-4 text-center text-sm text-ink-muted">
         {isRegister ? (
           <>
-            Already have an account?{" "}
-            <Link href={`/auth/sign-in${switchQs}`} className={textLinkClass}>
-              Sign in
+            {t.register.switchPrompt}{" "}
+            <Link href={signInHref} className={textLinkClass}>
+              {t.register.switchLink}
             </Link>
           </>
         ) : (
           <>
-            New to CNPassengers?{" "}
-            <Link href={`/auth/register${switchQs}`} className={textLinkClass}>
-              Create an account
+            {t.signIn.switchPrompt}{" "}
+            <Link href={registerHref} className={textLinkClass}>
+              {t.signIn.switchLink}
             </Link>
           </>
         )}

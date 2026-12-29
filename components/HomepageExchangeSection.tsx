@@ -9,16 +9,22 @@ import {
   BASE_RMB_OPTION,
   type ExchangeCurrencyOption,
 } from "@/lib/domain/exchange-helpers";
+import { DEFAULT_LOCALE, type Locale } from "@/lib/i18n/config";
+import { getMessages } from "@/lib/i18n/messages";
 
 export function HomepageExchangeBandView({
   baseCurrency = BASE_RMB_OPTION,
   partnerCurrencies,
   loadError = false,
+  locale = DEFAULT_LOCALE,
 }: {
   baseCurrency?: ExchangeCurrencyOption;
   partnerCurrencies: ExchangeCurrencyOption[];
   loadError?: boolean;
+  locale?: Locale;
 }) {
+  const t = getMessages(locale).home.exchange;
+
   if (!loadError && partnerCurrencies.length === 0) {
     return (
       <section
@@ -30,7 +36,7 @@ export function HomepageExchangeBandView({
             id="exchange-heading"
             className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl"
           >
-            Currency exchange requests are currently paused.
+            {t.pausedHeading}
           </h2>
         </div>
       </section>
@@ -46,7 +52,7 @@ export function HomepageExchangeBandView({
       <div className="relative h-[165px] w-full overflow-hidden bg-[#DCE6F0] sm:h-[215px] lg:h-[260px]">
         <Image
           src="/images/shanghai-waterfront.jpg"
-          alt="Panoramic daytime view of the Shanghai Bund waterfront and Pudong skyline across the Huangpu River"
+          alt={t.panoramaAlt}
           fill
           sizes="100vw"
           className="object-cover object-[center_64%]"
@@ -60,6 +66,7 @@ export function HomepageExchangeBandView({
             baseCurrency={baseCurrency}
             partnerCurrencies={partnerCurrencies}
             initialLoadError={loadError}
+            locale={locale}
           />
         </div>
 
@@ -69,17 +76,17 @@ export function HomepageExchangeBandView({
             id="exchange-heading"
             className="text-3xl font-bold tracking-tight text-ink sm:text-4xl lg:text-[2.65rem] lg:leading-[1.12]"
           >
-            Exchange Chinese yuan
+            {t.heading}
           </h2>
           <p className="mx-auto mt-3 max-w-[52ch] text-[17px] leading-[1.6] text-ink-muted sm:text-[18px]">
-            Choose your currencies and amount. We’ll message you a rate.
+            {t.description}
           </p>
-          <p className="mx-auto mt-3 max-w-[42ch] text-sm leading-6 text-ink-subtle sm:max-w-none sm:text-[15px]">
+          <p className="mx-auto mt-3 max-w-[44ch] text-sm leading-6 text-ink-subtle sm:max-w-none sm:text-[15px]">
             <Clock
               className="-mt-0.5 mr-1.5 inline-block h-4 w-4 align-middle text-ink-muted"
               aria-hidden="true"
             />
-            No account needed. We aim to reply in 5–10 minutes.
+            {t.supportingLine}
           </p>
         </div>
       </div>
@@ -87,7 +94,7 @@ export function HomepageExchangeBandView({
   );
 }
 
-async function DynamicHomepageExchangeBand() {
+async function DynamicHomepageExchangeBand({ locale }: { locale: Locale }) {
   await connection();
   let base: ExchangeCurrencyOption = BASE_RMB_OPTION;
   let partners: ExchangeCurrencyOption[] = [];
@@ -104,11 +111,18 @@ async function DynamicHomepageExchangeBand() {
       baseCurrency={base}
       partnerCurrencies={partners}
       loadError={loadError}
+      locale={locale}
     />
   );
 }
 
-export function HomepageExchangeSection() {
+export function HomepageExchangeSection({
+  locale = DEFAULT_LOCALE,
+}: {
+  locale?: Locale;
+}) {
+  const t = getMessages(locale).home.exchange;
+
   return (
     <Suspense
       fallback={
@@ -119,24 +133,24 @@ export function HomepageExchangeSection() {
           <div className="h-[165px] w-full bg-[#DCE6F0] sm:h-[215px] lg:h-[260px]" />
           <div className="mx-auto max-w-[1200px] px-5 sm:px-6 lg:px-8">
             <div className="relative z-10 -mt-10 rounded-2xl border border-border bg-surface px-6 py-5 text-sm text-ink-muted shadow-sm sm:-mt-11">
-              Loading available currencies…
+              {t.loading}
             </div>
             <div className="pt-9 pb-14 text-center sm:pt-11 sm:pb-16">
               <h2
                 id="exchange-heading"
                 className="text-3xl font-bold tracking-tight text-ink sm:text-4xl"
               >
-                Exchange Chinese yuan
+                {t.heading}
               </h2>
               <p className="mx-auto mt-3 max-w-[52ch] text-[17px] leading-[1.6] text-ink-muted">
-                Choose your currencies and amount. We’ll message you a rate.
+                {t.description}
               </p>
             </div>
           </div>
         </section>
       }
     >
-      <DynamicHomepageExchangeBand />
+      <DynamicHomepageExchangeBand locale={locale} />
     </Suspense>
   );
 }

@@ -95,10 +95,15 @@ describe("Site config, sitemap, and robots rules", () => {
     const urls = entries.map((e) => e.url);
     expect(urls).toEqual([
       "https://cnpassengers.example/",
+      "https://cnpassengers.example/fr",
       "https://cnpassengers.example/send-an-item",
+      "https://cnpassengers.example/fr/send-an-item",
       "https://cnpassengers.example/for-travelers",
+      "https://cnpassengers.example/fr/for-travelers",
       "https://cnpassengers.example/currency-exchange",
+      "https://cnpassengers.example/fr/currency-exchange",
       "https://cnpassengers.example/privacy",
+      "https://cnpassengers.example/fr/privacy",
     ]);
 
     const robotsLocal = buildRobotsConfig(null);
@@ -418,7 +423,7 @@ describe("Homepage conversation, navy exchange band, route checker, and service 
 
     const React = await import("react");
     const { renderToStaticMarkup } = await import("react-dom/server");
-    const { default: HomePage } = await import("@/app/page");
+    const { default: HomePage } = await import("@/app/(en)/page");
 
     const html = renderToStaticMarkup(React.createElement(HomePage));
 
@@ -807,10 +812,10 @@ describe("Homepage conversation, navy exchange band, route checker, and service 
       getActiveRouteCountries: vi.fn(),
     }));
 
-    const homeMod = await import("@/app/page");
-    const sendMod = await import("@/app/send-an-item/page");
-    const travelerMod = await import("@/app/for-travelers/page");
-    const fxMod = await import("@/app/currency-exchange/page");
+    const homeMod = await import("@/app/(en)/page");
+    const sendMod = await import("@/app/(en)/send-an-item/page");
+    const travelerMod = await import("@/app/(en)/for-travelers/page");
+    const fxMod = await import("@/app/(en)/currency-exchange/page");
 
     expect(homeMod.metadata.title).toBe(
       "CNPassengers | Send Items, Offer Luggage Space & Exchange RMB"

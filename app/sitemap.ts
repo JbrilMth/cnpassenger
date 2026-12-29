@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 import { getConfiguredSiteUrl } from "@/lib/config/site";
+import { localizePublicPath } from "@/lib/i18n/config";
 
 const PUBLIC_SITEMAP_PATHS = [
   { path: "/", priority: 1, changeFrequency: "weekly" as const },
@@ -20,11 +21,33 @@ export function buildSitemapEntries(
     return [];
   }
 
-  return PUBLIC_SITEMAP_PATHS.map((entry) => ({
-    url: new URL(entry.path, siteUrl).toString(),
-    changeFrequency: entry.changeFrequency,
-    priority: entry.priority,
-  }));
+  const entries: MetadataRoute.Sitemap = [];
+
+  for (const entry of PUBLIC_SITEMAP_PATHS) {
+    const enUrl = new URL(localizePublicPath(entry.path, "en"), siteUrl).toString();
+    const frUrl = new URL(localizePublicPath(entry.path, "fr"), siteUrl).toString();
+    const alternates = {
+      languages: {
+        en: enUrl,
+        fr: frUrl,
+      },
+    };
+
+    entries.push({
+      url: enUrl,
+      changeFrequency: entry.changeFrequency,
+      priority: entry.priority,
+      alternates,
+    });
+    entries.push({
+      url: frUrl,
+      changeFrequency: entry.changeFrequency,
+      priority: entry.priority,
+      alternates,
+    });
+  }
+
+  return entries;
 }
 
 export default function sitemap(): MetadataRoute.Sitemap {

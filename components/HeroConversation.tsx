@@ -1,4 +1,6 @@
 import Image from "next/image";
+import { DEFAULT_LOCALE, type Locale } from "@/lib/i18n/config";
+import { getMessages } from "@/lib/i18n/messages";
 
 interface ConversationMessage {
   id: string;
@@ -7,37 +9,43 @@ interface ConversationMessage {
   text: string;
 }
 
-const MESSAGES: readonly ConversationMessage[] = [
-  {
-    id: "msg-1",
-    speaker: "customer",
-    speakerLabel: "Customer",
-    text: "Yo bro, any extra kilos from Shanghai to Paris?",
-  },
-  {
-    id: "msg-2",
-    speaker: "brand",
-    speakerLabel: "CNPassengers",
-    text: "Yeah bro, I’ve got someone flying in 3 days. What do you need to send?",
-  },
-  {
-    id: "msg-3",
-    speaker: "customer",
-    speakerLabel: "Customer",
-    text: "Just a jacket for my brother. About 1 kg.",
-  },
-  {
-    id: "msg-4",
-    speaker: "brand",
-    speakerLabel: "CNPassengers",
-    text: "Got you. I’ll check if they’ve got room and message you the price.",
-  },
-];
+export function HeroConversation({
+  locale = DEFAULT_LOCALE,
+}: {
+  locale?: Locale;
+}) {
+  const copy = getMessages(locale).home.conversation;
 
-export function HeroConversation() {
+  const messages: readonly ConversationMessage[] = [
+    {
+      id: "msg-1",
+      speaker: "customer",
+      speakerLabel: copy.customerSpeaker,
+      text: copy.messages[0],
+    },
+    {
+      id: "msg-2",
+      speaker: "brand",
+      speakerLabel: copy.brandSpeaker,
+      text: copy.messages[1],
+    },
+    {
+      id: "msg-3",
+      speaker: "customer",
+      speakerLabel: copy.customerSpeaker,
+      text: copy.messages[2],
+    },
+    {
+      id: "msg-4",
+      speaker: "brand",
+      speakerLabel: copy.brandSpeaker,
+      text: copy.messages[3],
+    },
+  ];
+
   return (
     <figure
-      aria-label="Illustration of a customer asking CNPassengers about sending a jacket."
+      aria-label={copy.figureAriaLabel}
       className="overflow-hidden rounded-2xl border border-[#DFD8CA] bg-[#EFECE3] shadow-[0_12px_32px_-20px_rgba(20,45,59,0.28)]"
     >
       <div className="flex items-center gap-2 border-b border-[#E2DDD2] bg-[#FAF8F4] px-4 py-3 sm:px-5">
@@ -55,10 +63,10 @@ export function HeroConversation() {
       </div>
 
       <ol
-        aria-label="Conversation messages"
+        aria-label={copy.listAriaLabel}
         className="space-y-3.5 px-3.5 py-4 sm:px-5 sm:py-5"
       >
-        {MESSAGES.map((message) => {
+        {messages.map((message) => {
           if (message.speaker === "customer") {
             return (
               <li key={message.id} className="flex justify-end">

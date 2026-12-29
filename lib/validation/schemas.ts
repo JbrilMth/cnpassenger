@@ -6,6 +6,7 @@ import {
 } from "@/lib/constants/currencies";
 import { ISO_COUNTRIES_BY_CODE } from "@/lib/constants/iso-countries";
 import { APPLICATION_STATUSES, SHIPMENT_STAGES } from "@/lib/constants/locations";
+import { parseLocalizedPositiveDecimal } from "@/lib/i18n/config";
 
 const positiveDecimalField = (label: string, max = 100000) =>
   z
@@ -349,7 +350,14 @@ export const currencyExchangeCreateSchema = z
     amountSide: z.enum(EXCHANGE_AMOUNT_SIDES).optional().default("have"),
     amountOffered: z
       .union([z.string(), z.number()])
-      .transform((v) => String(v).replace(/,/g, "").trim())
+      .transform((v) => {
+        const raw = String(v).trim();
+        const parsed = parseLocalizedPositiveDecimal(raw);
+        if (parsed) return parsed;
+        const compact = raw.replace(/[\s\u00A0\u202F']/g, "");
+        if (/^0+([.,]0{1,2})?$/.test(compact)) return "0";
+        return raw;
+      })
       .refine((v) => /^\d{1,14}(\.\d{1,2})?$/.test(v), {
         message: "Amount must be a positive number with up to 2 decimal places.",
       })

@@ -1,4 +1,11 @@
 import type { Metadata } from "next";
+import {
+  DEFAULT_LOCALE,
+  localizePublicPath,
+  stripLocalePrefix,
+  type Locale,
+} from "@/lib/i18n/config";
+import { getMessages } from "@/lib/i18n/messages";
 
 const LOCAL_HOSTNAMES = new Set([
   "localhost",
@@ -53,38 +60,53 @@ export function createPublicPageMetadata({
   title,
   description,
   pathname,
+  locale = DEFAULT_LOCALE,
   env = process.env,
 }: {
   title: string;
   description: string;
   pathname: string;
+  locale?: Locale;
   env?: Record<string, string | undefined>;
 }): Metadata {
   const siteUrl = getConfiguredSiteUrl(env);
+  const basePathname = stripLocalePrefix(pathname);
+  const enPathname = localizePublicPath(basePathname, "en");
+  const frPathname = localizePublicPath(basePathname, "fr");
+  const canonicalPathname = locale === "fr" ? frPathname : enPathname;
+  const ogAlt = getMessages(locale).seo.home.ogImageAlt;
+
   return {
     title,
     description,
     ...(siteUrl
       ? {
           alternates: {
-            canonical: new URL(pathname, siteUrl).toString(),
+            canonical: new URL(canonicalPathname, siteUrl).toString(),
+            languages: {
+              en: new URL(enPathname, siteUrl).toString(),
+              fr: new URL(frPathname, siteUrl).toString(),
+              "x-default": new URL(enPathname, siteUrl).toString(),
+            },
           },
         }
       : {}),
     openGraph: {
       type: "website",
       siteName: "CNPassengers",
+      locale: locale === "fr" ? "fr_FR" : "en_US",
+      alternateLocale: locale === "fr" ? ["en_US"] : ["fr_FR"],
       title,
       description,
       ...(siteUrl
         ? {
-            url: new URL(pathname, siteUrl).toString(),
+            url: new URL(canonicalPathname, siteUrl).toString(),
             images: [
               {
                 url: new URL("/images/hero-packing.jpg", siteUrl).toString(),
                 width: 1200,
                 height: 900,
-                alt: "Packing folded clothing into a suitcase with a luggage scale nearby",
+                alt: ogAlt,
               },
             ],
           }
@@ -97,6 +119,46 @@ export function createPublicPageMetadata({
       ...(siteUrl
         ? { images: [new URL("/images/hero-packing.jpg", siteUrl).toString()] }
         : {}),
+    },
+  };
+}
+
+export function createRootLayoutMetadata(
+  locale: Locale,
+  env: Record<string, string | undefined> = process.env
+): Metadata {
+  const configuredSiteUrl = getConfiguredSiteUrl(env);
+  const seo = getMessages(locale).seo.home;
+
+  return {
+    ...(configuredSiteUrl ? { metadataBase: new URL(configuredSiteUrl) } : {}),
+    title: seo.title,
+    description: seo.description,
+    openGraph: {
+      type: "website",
+      siteName: "CNPassengers",
+      locale: locale === "fr" ? "fr_FR" : "en_US",
+      alternateLocale: locale === "fr" ? ["en_US"] : ["fr_FR"],
+      title: seo.title,
+      description: seo.description,
+      ...(configuredSiteUrl
+        ? {
+            images: [
+              {
+                url: "/images/hero-packing.jpg",
+                width: 1200,
+                height: 900,
+                alt: seo.ogImageAlt,
+              },
+            ],
+          }
+        : {}),
+    },
+    twitter: {
+      card: configuredSiteUrl ? "summary_large_image" : "summary",
+      title: seo.title,
+      description: seo.description,
+      ...(configuredSiteUrl ? { images: ["/images/hero-packing.jpg"] } : {}),
     },
   };
 }

@@ -6,20 +6,30 @@ import {
   COUNTRY_CALLING_CODES,
   type CallingCodeOption,
 } from "@/lib/constants/locations";
+import {
+  DEFAULT_LOCALE,
+  localizeCountryName,
+  type Locale,
+} from "@/lib/i18n/config";
+import { getMessages } from "@/lib/i18n/messages";
 
 export function filterCallingCodeOptions(
   query: string,
-  options: CallingCodeOption[] = COUNTRY_CALLING_CODES
+  options: CallingCodeOption[] = COUNTRY_CALLING_CODES,
+  locale: Locale = DEFAULT_LOCALE
 ): CallingCodeOption[] {
   const q = query.trim().toLowerCase();
   if (!q) return options;
-  return options.filter(
-    (opt) =>
+  return options.filter((opt) => {
+    const localized = localizeCountryName(opt.countryCode, opt.country, locale);
+    return (
+      localized.toLowerCase().includes(q) ||
       opt.country.toLowerCase().includes(q) ||
       opt.code.toLowerCase().includes(q) ||
       opt.countryCode.toLowerCase() === q ||
       opt.searchLabel.toLowerCase().includes(q)
-  );
+    );
+  });
 }
 
 export function CallingCodePicker({
@@ -30,6 +40,7 @@ export function CallingCodePicker({
   disabled = false,
   required = false,
   ariaInvalid = false,
+  locale = DEFAULT_LOCALE,
 }: {
   id: string;
   label: string;
@@ -38,6 +49,7 @@ export function CallingCodePicker({
   disabled?: boolean;
   required?: boolean;
   ariaInvalid?: boolean;
+  locale?: Locale;
 }) {
   const [open, setOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
@@ -45,11 +57,32 @@ export function CallingCodePicker({
   const searchInputRef = useRef<HTMLInputElement>(null);
   const triggerInputRef = useRef<HTMLInputElement>(null);
   const listboxId = useId();
+  const t = getMessages(locale).callingCodePicker;
 
-  const filteredOptions = useMemo(
-    () => filterCallingCodeOptions(searchQuery),
-    [searchQuery]
-  );
+  const localizedOptions = useMemo(() => {
+    return COUNTRY_CALLING_CODES.map((opt) => ({
+      ...opt,
+      displayCountry: localizeCountryName(opt.countryCode, opt.country, locale),
+    })).sort((a, b) =>
+      a.displayCountry.localeCompare(
+        b.displayCountry,
+        locale === "fr" ? "fr" : "en"
+      )
+    );
+  }, [locale]);
+
+  const filteredOptions = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return localizedOptions;
+    return localizedOptions.filter(
+      (opt) =>
+        opt.displayCountry.toLowerCase().includes(q) ||
+        opt.country.toLowerCase().includes(q) ||
+        opt.code.toLowerCase().includes(q) ||
+        opt.countryCode.toLowerCase() === q ||
+        opt.searchLabel.toLowerCase().includes(q)
+    );
+  }, [searchQuery, localizedOptions]);
 
   useEffect(() => {
     if (!open) return;
@@ -115,13 +148,13 @@ export function CallingCodePicker({
           onChange={(e) => handleDirectInputChange(e.target.value)}
           disabled={disabled}
           required={required}
-          placeholder="+code"
+          placeholder={t.codePlaceholder}
           className="tabular-nums min-h-[44px] w-full min-w-0 bg-transparent px-2.5 py-2 text-sm text-[#142D3B] placeholder:text-[#7D8C95] focus:outline-none disabled:bg-[#F3F0EA] disabled:text-[#546A76]"
         />
         <button
           type="button"
           disabled={disabled}
-          aria-label={`Browse countries for ${label}`}
+          aria-label={`${t.browseAriaPrefix} ${label}`}
           aria-expanded={open}
           aria-controls={listboxId}
           onClick={() => {
@@ -153,8 +186,8 @@ export function CallingCodePicker({
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                aria-label={`Search country or ${label}`}
-                placeholder="Search country or +code"
+                aria-label={`${t.searchAriaPrefix} ${label}`}
+                placeholder={t.searchPlaceholder}
                 className="w-full rounded-md border border-[#D4CEC2] bg-[#F8F6F1] py-1.5 pl-8 pr-2.5 text-sm text-[#142D3B] placeholder:text-[#7D8C95] focus:border-[#142D3B] focus:bg-white focus:outline-none"
               />
             </div>
@@ -163,12 +196,12 @@ export function CallingCodePicker({
           <ul
             id={listboxId}
             role="listbox"
-            aria-label={`Countries and ${label}`}
+            aria-label={`${t.listboxAriaPrefix} ${label}`}
             className="max-h-56 overflow-y-auto py-1 text-sm"
           >
             {filteredOptions.length === 0 ? (
               <li className="px-3 py-2.5 text-xs text-[#5A6E7A]">
-                No matching countries. Type any +code directly above.
+                {t.noMatches}
               </li>
             ) : (
               filteredOptions.map((opt) => {
@@ -186,7 +219,7 @@ export function CallingCodePicker({
                           : "text-[#142D3B]"
                       }`}
                     >
-                      <span className="truncate">{opt.country}</span>
+                      <span className="truncate">{opt.displayCountry}</span>
                       <span className="tabular-nums shrink-0 font-mono text-xs text-[#4B616E]">
                         {opt.code}
                       </span>

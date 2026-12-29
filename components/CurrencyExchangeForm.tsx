@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { CallingCodePicker } from "@/components/CallingCodePicker";
 import {
   AlertBanner,
@@ -23,6 +23,19 @@ import {
   createIdempotencyKey,
   formatExchangeSideSummary,
 } from "@/lib/domain/format";
+import {
+  DEFAULT_LOCALE,
+  formatEditableDecimalForLocale,
+  localizeCurrencyOption,
+  localizePublicPath,
+  type Locale,
+} from "@/lib/i18n/config";
+import {
+  clearFormDraft,
+  hydrateFormDraftOnMount,
+  setFormDraft,
+} from "@/lib/i18n/form-draft-store";
+import { getMessages, type PublicMessages } from "@/lib/i18n/messages";
 import { currencyExchangeCreateSchema } from "@/lib/validation/schemas";
 
 export {
@@ -64,6 +77,55 @@ interface ExchangeConfirmation {
   amountShortLabel: string;
 }
 
+type ExchangeErrorKey = keyof PublicMessages["exchangePage"]["errors"];
+
+interface ExchangeFormDraft {
+  sourceCurrencyCode: string;
+  targetCurrencyCode: string;
+  amountSide: ExchangeAmountSide;
+  amountOffered: string;
+  amountClearedPrompt: boolean;
+  wechatId: string;
+  whatsappCode: string;
+  whatsappNumber: string;
+  phoneSameAsWhatsapp: boolean;
+  phoneCode: string;
+  phoneNumber: string;
+  errorKeys: Record<string, ExchangeErrorKey>;
+  serverErrorKey: ExchangeErrorKey | null;
+}
+
+/**
+ * Maps internal validation messages to stable i18n error keys so visible errors
+ * translate immediately whenever the visitor switches between EN and FR.
+ */
+function classifyExchangeFieldError(
+  field: string,
+  rawMessage: string
+): ExchangeErrorKey | null {
+  const lower = rawMessage.toLowerCase();
+  if (field === "sourceCurrencyCode") return "selectSource";
+  if (field === "targetCurrencyCode") return "selectTarget";
+  if (field === "amountOffered") {
+    if (lower.includes("greater than 0") || lower.includes("supérieur à 0")) {
+      return "amountPositive";
+    }
+    return "invalidAmount";
+  }
+  if (field === "wechatId") {
+    if (lower.includes("space") || lower.includes("espace")) {
+      return "wechatNoSpaces";
+    }
+    if (lower.includes("64")) return "wechatTooLong";
+    return "wechatRequired";
+  }
+  if (field === "whatsappCode") return "whatsappCodeInvalid";
+  if (field === "whatsappNumber") return "whatsappNumberInvalid";
+  if (field === "phoneCode") return "phoneCodeInvalid";
+  if (field === "phoneNumber") return "phoneNumberInvalid";
+  return null;
+}
+
 export function CurrencyExchangeForm({
   baseCurrency = BASE_RMB_OPTION,
   partnerCurrencies: initialPartners = [],
@@ -76,6 +138,7 @@ export function CurrencyExchangeForm({
   focusAmountOnMount = false,
   focusFieldOnMount = null,
   initialNotice: initialNoticeProp = null,
+  locale = DEFAULT_LOCALE,
 }: {
   baseCurrency?: ExchangeCurrencyOption;
   partnerCurrencies?: ExchangeCurrencyOption[];
@@ -93,16 +156,38 @@ export function CurrencyExchangeForm({
   focusAmountOnMount?: boolean;
   focusFieldOnMount?: "source" | "target" | "amount" | null;
   initialNotice?: string | null;
+  locale?: Locale;
 }) {
+  const t = getMessages(locale).exchangePage;
+  const navT = getMessages(locale).nav;
+  const homeHref = localizePublicPath("/", locale);
+
   const [base, setBase] = useState<ExchangeCurrencyOption>(baseCurrency);
   const [partners, setPartners] =
     useState<ExchangeCurrencyOption[]>(initialPartners);
   const [loadError, setLoadError] = useState<boolean>(initialLoadError);
   const [retrying, setRetrying] = useState(false);
 
-  const unavailable = !loadError && partners.length === 0;
+  const localizedBase = useMemo(
+    () => localizeCurrencyOption(base, locale),
+    [base, locale]
+  );
+
+  const localizedPartners = useMemo(
+    () =>
+      partners
+        .map((p) => localizeCurrencyOption(p, locale))
+        .sort((a, b) =>
+          a.name.localeCompare(b.name, locale === "fr" ? "fr" : "en")
+        ),
+    [partners, locale]
+  );
+
+  const unavailable = !loadError && localizedPartners.length === 0;
   const controlsDisabled = loadError || unavailable;
-  const sourceOptions = controlsDisabled ? [] : [base, ...partners];
+  const sourceOptions = controlsDisabled
+    ? []
+    : [localizedBase, ...localizedPartners];
 
   const [idempotencyKey, setIdempotencyKey] = useState(() =>
     createIdempotencyKey()
@@ -114,7 +199,9 @@ export function CurrencyExchangeForm({
     useState(initialTargetCode);
   const [amountSide, setAmountSide] =
     useState<ExchangeAmountSide>(initialAmountSide);
-  const [amountOffered, setAmountOffered] = useState(initialAmount);
+  const [amountOffered, setAmountOffered] = useState(() =>
+    initialAmount ? formatEditableDecimalForLocale(initialAmount, locale) : ""
+  );
   const [amountClearedPrompt, setAmountClearedPrompt] = useState(false);
   const [notice, setNotice] = useState<string | null>(initialNoticeProp);
 
@@ -125,8 +212,15 @@ export function CurrencyExchangeForm({
   const [phoneCode, setPhoneCode] = useState("");
   const [phoneNumber, setPhoneNumber] = useState("");
 
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [serverError, setServerError] = useState<string | null>(null);
+  const [errorKeys, setErrorKeys] = useState<Record<string, ExchangeErrorKey>>(
+    {}
+  );
+  const [rawFieldErrors, setRawFieldErrors] = useState<Record<string, string>>(
+    {}
+  );
+  const [serverErrorKey, setServerErrorKey] =
+    useState<ExchangeErrorKey | null>(null);
+  const [serverErrorRaw, setServerErrorRaw] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [confirmation, setConfirmation] = useState<ExchangeConfirmation | null>(
     null
@@ -138,6 +232,98 @@ export function CurrencyExchangeForm({
   const wechatInputRef = useRef<HTMLInputElement>(null);
   const waNumberInputRef = useRef<HTMLInputElement>(null);
   const phoneNumberInputRef = useRef<HTMLInputElement>(null);
+
+  // Restore any in-progress entries & validation errors cleanly after EN <-> FR switch
+  useEffect(() => {
+    return hydrateFormDraftOnMount<ExchangeFormDraft>(
+      "currency-exchange",
+      (draft) => {
+        const validCodes = new Set([base.code, ...partners.map((p) => p.code)]);
+        const nextSource = validCodes.has(draft.sourceCurrencyCode)
+          ? draft.sourceCurrencyCode
+          : initialSourceCode;
+        const nextTarget = validCodes.has(draft.targetCurrencyCode)
+          ? draft.targetCurrencyCode
+          : initialTargetCode;
+
+        setSourceCurrencyCode(nextSource);
+        setTargetCurrencyCode(nextTarget);
+        setAmountSide(draft.amountSide === "want" ? "want" : "have");
+        setAmountOffered(
+          draft.amountOffered
+            ? formatEditableDecimalForLocale(draft.amountOffered, locale)
+            : ""
+        );
+        setAmountClearedPrompt(Boolean(draft.amountClearedPrompt));
+        setWechatId(draft.wechatId ?? "");
+        setWhatsappCode(draft.whatsappCode ?? "");
+        setWhatsappNumber(draft.whatsappNumber ?? "");
+        setPhoneSameAsWhatsapp(Boolean(draft.phoneSameAsWhatsapp));
+        setPhoneCode(draft.phoneCode ?? "");
+        setPhoneNumber(draft.phoneNumber ?? "");
+        setErrorKeys(draft.errorKeys ?? {});
+        setServerErrorKey(draft.serverErrorKey ?? null);
+      }
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Keep draft strictly in JS RAM (never touches localStorage/sessionStorage until language switch click)
+  useEffect(() => {
+    if (confirmation) {
+      clearFormDraft("currency-exchange");
+      return;
+    }
+
+    const hasDraftContent =
+      Boolean(sourceCurrencyCode) ||
+      Boolean(targetCurrencyCode) ||
+      Boolean(amountOffered) ||
+      Boolean(wechatId) ||
+      Boolean(whatsappCode) ||
+      Boolean(whatsappNumber) ||
+      Boolean(phoneCode) ||
+      Boolean(phoneNumber) ||
+      !phoneSameAsWhatsapp ||
+      amountSide !== "have" ||
+      Object.keys(errorKeys).length > 0 ||
+      Boolean(serverErrorKey);
+
+    if (hasDraftContent) {
+      setFormDraft<ExchangeFormDraft>("currency-exchange", {
+        sourceCurrencyCode,
+        targetCurrencyCode,
+        amountSide,
+        amountOffered,
+        amountClearedPrompt,
+        wechatId,
+        whatsappCode,
+        whatsappNumber,
+        phoneSameAsWhatsapp,
+        phoneCode,
+        phoneNumber,
+        errorKeys,
+        serverErrorKey,
+      });
+    } else {
+      clearFormDraft("currency-exchange");
+    }
+  }, [
+    confirmation,
+    sourceCurrencyCode,
+    targetCurrencyCode,
+    amountSide,
+    amountOffered,
+    amountClearedPrompt,
+    wechatId,
+    whatsappCode,
+    whatsappNumber,
+    phoneSameAsWhatsapp,
+    phoneCode,
+    phoneNumber,
+    errorKeys,
+    serverErrorKey,
+  ]);
 
   useEffect(() => {
     if (controlsDisabled) return;
@@ -171,48 +357,74 @@ export function CurrencyExchangeForm({
   const phoneCodeId = useId();
   const phoneNumId = useId();
 
-  const allOptions = [base, ...partners];
+  const allOptions = [localizedBase, ...localizedPartners];
   const selectedSource = allOptions.find((c) => c.code === sourceCurrencyCode);
   const selectedTarget = allOptions.find((c) => c.code === targetCurrencyCode);
   const activeAmountCurrency = resolveActiveAmountCurrency({
     sourceCode: sourceCurrencyCode,
     targetCode: targetCurrencyCode,
     amountSide,
-    base,
-    partners,
+    base: localizedBase,
+    partners: localizedPartners,
   });
   const sourceShortLabel = selectedSource?.shortLabel ?? "";
   const targetShortLabel = selectedTarget?.shortLabel ?? "";
   const amountUnitLabel = activeAmountCurrency?.shortLabel ?? "";
 
   const haveOptionLabel = sourceShortLabel
-    ? `Amount I have (${sourceShortLabel})`
-    : "Amount I have";
+    ? `${t.amountIHave} (${sourceShortLabel})`
+    : t.amountIHave;
   const wantOptionLabel = targetShortLabel
-    ? `Amount I want (${targetShortLabel})`
-    : "Amount I want";
+    ? `${t.amountIWant} (${targetShortLabel})`
+    : t.amountIWant;
   const activeAmountLabel =
     amountSide === "have" ? haveOptionLabel : wantOptionLabel;
 
   const baseTargetOptions = getTargetCurrencyOptions(
     sourceCurrencyCode,
-    base,
-    partners
+    localizedBase,
+    localizedPartners
   );
   // Retain visible RMB in "I want" if a carried partner source was disabled
   const targetOptions =
-    !sourceCurrencyCode && targetCurrencyCode === base.code
-      ? [base]
+    !sourceCurrencyCode && targetCurrencyCode === localizedBase.code
+      ? [localizedBase]
       : baseTargetOptions;
 
   const targetLockedToRmb =
-    (Boolean(sourceCurrencyCode) && sourceCurrencyCode !== base.code) ||
-    (!sourceCurrencyCode && targetCurrencyCode === base.code);
+    (Boolean(sourceCurrencyCode) && sourceCurrencyCode !== localizedBase.code) ||
+    (!sourceCurrencyCode && targetCurrencyCode === localizedBase.code);
+
+  function getFieldError(field: string): string | undefined {
+    const key = errorKeys[field];
+    if (key) return t.errors[key];
+    return rawFieldErrors[field] || undefined;
+  }
+
+  function clearFieldError(...fields: string[]) {
+    setErrorKeys((prev) => {
+      const next = { ...prev };
+      for (const f of fields) delete next[f];
+      return next;
+    });
+    setRawFieldErrors((prev) => {
+      const next = { ...prev };
+      for (const f of fields) delete next[f];
+      return next;
+    });
+  }
+
+  const displayedServerError = serverErrorKey
+    ? t.errors[serverErrorKey]
+    : serverErrorRaw;
 
   async function handleRetryLoad() {
     setRetrying(true);
     try {
-      const res = await fetch("/api/exchange/currencies", { cache: "no-store" });
+      const res = await fetch("/api/exchange/currencies", {
+        cache: "no-store",
+        headers: { "x-cnp-locale": locale },
+      });
       if (!res.ok) {
         setLoadError(true);
         return;
@@ -232,11 +444,16 @@ export function CurrencyExchangeForm({
           ...rawShortcutParams,
           base: nextBase,
           partners: nextPartners,
+          locale,
         });
         setSourceCurrencyCode(resolved.initialSourceCode);
         setTargetCurrencyCode(resolved.initialTargetCode);
         setAmountSide(resolved.initialAmountSide);
-        setAmountOffered(resolved.initialAmount);
+        setAmountOffered(
+          resolved.initialAmount
+            ? formatEditableDecimalForLocale(resolved.initialAmount, locale)
+            : ""
+        );
         setNotice(resolved.initialNotice);
       }
     } catch {
@@ -275,7 +492,7 @@ export function CurrencyExchangeForm({
     const nextTarget = computeTargetOnSourceChange(
       nextSource,
       targetCurrencyCode,
-      partners,
+      localizedPartners,
       sourceCurrencyCode
     );
     clearAmountIfNeeded({
@@ -286,12 +503,7 @@ export function CurrencyExchangeForm({
     setSourceCurrencyCode(nextSource);
     setTargetCurrencyCode(nextTarget);
     if (notice && nextSource && nextTarget) setNotice(null);
-    setErrors((prev) => ({
-      ...prev,
-      sourceCurrencyCode: "",
-      targetCurrencyCode: "",
-      amountOffered: "",
-    }));
+    clearFieldError("sourceCurrencyCode", "targetCurrencyCode", "amountOffered");
   }
 
   function handleTargetChange(nextTarget: string) {
@@ -302,11 +514,7 @@ export function CurrencyExchangeForm({
     });
     setTargetCurrencyCode(nextTarget);
     if (notice && sourceCurrencyCode && nextTarget) setNotice(null);
-    setErrors((prev) => ({
-      ...prev,
-      targetCurrencyCode: "",
-      amountOffered: "",
-    }));
+    clearFieldError("targetCurrencyCode", "amountOffered");
   }
 
   function handleAmountSideChange(nextSide: ExchangeAmountSide) {
@@ -317,25 +525,21 @@ export function CurrencyExchangeForm({
       nextSide,
     });
     setAmountSide(nextSide);
-    setErrors((prev) => ({
-      ...prev,
-      amountSide: "",
-      amountOffered: "",
-    }));
+    clearFieldError("amountSide", "amountOffered");
   }
 
-  function focusFirstInvalid(mapped: Record<string, string>) {
-    if (mapped.sourceCurrencyCode) {
+  function focusFirstInvalid(fields: Record<string, string>) {
+    if (fields.sourceCurrencyCode) {
       sourceSelectRef.current?.focus();
-    } else if (mapped.targetCurrencyCode) {
+    } else if (fields.targetCurrencyCode) {
       targetSelectRef.current?.focus();
-    } else if (mapped.amountOffered) {
+    } else if (fields.amountOffered) {
       amountInputRef.current?.focus();
-    } else if (mapped.wechatId) {
+    } else if (fields.wechatId) {
       wechatInputRef.current?.focus();
-    } else if (mapped.whatsappNumber) {
+    } else if (fields.whatsappNumber) {
       waNumberInputRef.current?.focus();
-    } else if (mapped.phoneNumber) {
+    } else if (fields.phoneNumber) {
       phoneNumberInputRef.current?.focus();
     }
   }
@@ -343,8 +547,10 @@ export function CurrencyExchangeForm({
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (submitting || controlsDisabled) return;
-    setServerError(null);
-    setErrors({});
+    setServerErrorKey(null);
+    setServerErrorRaw(null);
+    setErrorKeys({});
+    setRawFieldErrors({});
 
     const payload = {
       sourceCurrencyCode,
@@ -363,12 +569,22 @@ export function CurrencyExchangeForm({
     const parsed = currencyExchangeCreateSchema.safeParse(payload);
     if (!parsed.success) {
       const flat = parsed.error.flatten().fieldErrors;
-      const mapped: Record<string, string> = {};
+      const nextKeys: Record<string, ExchangeErrorKey> = {};
+      const nextRaw: Record<string, string> = {};
+      const focusMap: Record<string, string> = {};
       for (const [key, list] of Object.entries(flat)) {
-        if (list?.[0]) mapped[key] = list[0];
+        if (!list?.[0]) continue;
+        focusMap[key] = list[0];
+        const classified = classifyExchangeFieldError(key, list[0]);
+        if (classified) {
+          nextKeys[key] = classified;
+        } else {
+          nextRaw[key] = list[0];
+        }
       }
-      setErrors(mapped);
-      focusFirstInvalid(mapped);
+      setErrorKeys(nextKeys);
+      setRawFieldErrors(nextRaw);
+      focusFirstInvalid(focusMap);
       return;
     }
 
@@ -376,47 +592,71 @@ export function CurrencyExchangeForm({
     try {
       const res = await fetch("/api/currency-exchange", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          "x-cnp-locale": locale,
+        },
         body: JSON.stringify(parsed.data),
       });
       const body = await res.json().catch(() => null);
       if (!res.ok) {
-        setServerError(
-          body?.error || "Could not submit your currency exchange request."
-        );
+        if (res.status === 429) {
+          setServerErrorKey("rateLimitError");
+        } else if (body?.code === "IDEMPOTENCY_CONFLICT") {
+          setServerErrorKey("idempotencyConflict");
+        } else if (body?.code === "INVALID_CURRENCY_PAIR") {
+          setServerErrorKey("invalidPair");
+        } else if (body?.code === "INVALID_AMOUNT") {
+          setServerErrorKey("invalidAmount");
+        } else if (body?.error) {
+          setServerErrorRaw(String(body.error));
+        } else {
+          setServerErrorKey("genericSubmitError");
+        }
+
         if (body?.fieldErrors) {
-          const mapped: Record<string, string> = {};
+          const nextKeys: Record<string, ExchangeErrorKey> = {};
+          const nextRaw: Record<string, string> = {};
+          const focusMap: Record<string, string> = {};
           for (const [key, list] of Object.entries(
             body.fieldErrors as Record<string, string[]>
           )) {
-            if (list?.[0]) mapped[key] = list[0];
+            if (!list?.[0]) continue;
+            focusMap[key] = list[0];
+            const classified = classifyExchangeFieldError(key, list[0]);
+            if (classified) {
+              nextKeys[key] = classified;
+            } else {
+              nextRaw[key] = list[0];
+            }
           }
-          setErrors(mapped);
-          focusFirstInvalid(mapped);
+          setErrorKeys(nextKeys);
+          setRawFieldErrors(nextRaw);
+          focusFirstInvalid(focusMap);
         }
         return;
       }
 
+      clearFormDraft("currency-exchange");
       setConfirmation(body.confirmation);
     } catch {
-      setServerError(
-        "Network error while saving your request. Your entered values have been kept—please try again."
-      );
+      setServerErrorKey("networkError");
     } finally {
       setSubmitting(false);
     }
   }
 
   if (confirmation) {
-    const summary = formatExchangeSideSummary(confirmation);
+    const summary = formatExchangeSideSummary({
+      ...confirmation,
+      locale,
+    });
     return (
       <div className="rounded-xl border border-border bg-surface p-6 sm:p-8">
         <h2 className="text-xl font-semibold tracking-tight text-ink">
-          Request received
+          {t.successHeading}
         </h2>
-        <p className="mt-2 text-base leading-7 text-ink">
-          We’ll contact you privately with your quote.
-        </p>
+        <p className="mt-2 text-base leading-7 text-ink">{t.successBody}</p>
 
         <div className="mt-4 flex flex-wrap items-center gap-3 rounded-lg border border-border bg-canvas px-4 py-3">
           <span className="tabular-nums rounded-md border border-ink/20 bg-surface px-2.5 py-1 font-mono text-base font-semibold text-ink">
@@ -438,19 +678,21 @@ export function CurrencyExchangeForm({
               setAmountSide("have");
               setAmountOffered("");
               setAmountClearedPrompt(false);
-              setErrors({});
-              setServerError(null);
+              setErrorKeys({});
+              setRawFieldErrors({});
+              setServerErrorKey(null);
+              setServerErrorRaw(null);
               setIdempotencyKey(createIdempotencyKey());
             }}
             className={buttonClass({ variant: "primary", size: "md" })}
           >
-            Submit another request
+            {t.submitAnotherButton}
           </button>
           <Link
-            href="/"
+            href={homeHref}
             className={buttonClass({ variant: "secondary", size: "md" })}
           >
-            Back to homepage
+            {navT.backToHomepage}
           </Link>
         </div>
       </div>
@@ -462,7 +704,7 @@ export function CurrencyExchangeForm({
       <div className="rounded-xl border border-border bg-surface p-6 sm:p-8">
         <AlertBanner
           tone="error"
-          title="We couldn’t load available currencies right now."
+          title={t.loadErrorTitle}
           action={
             <button
               type="button"
@@ -470,31 +712,40 @@ export function CurrencyExchangeForm({
               disabled={retrying}
               className={buttonClass({ variant: "secondary", size: "md" })}
             >
-              {retrying ? "Loading…" : "Try again"}
+              {retrying ? t.loadingRetry : t.retry}
             </button>
           }
         >
-          Your connection or our currency list didn’t respond. Try reloading the
-          list below.
+          {t.loadErrorBody}
         </AlertBanner>
       </div>
     );
   }
 
+  const sourceError = getFieldError("sourceCurrencyCode");
+  const targetError = getFieldError("targetCurrencyCode");
+  const amountError = getFieldError("amountOffered");
+  const wechatError = getFieldError("wechatId");
+  const waCodeError = getFieldError("whatsappCode");
+  const waNumberError = getFieldError("whatsappNumber");
+  const phoneCodeError = getFieldError("phoneCode");
+  const phoneNumberError = getFieldError("phoneNumber");
+
   return (
     <form
       onSubmit={handleSubmit}
+      noValidate
       className="space-y-6 rounded-xl border border-border bg-surface p-5 sm:p-8"
     >
       {unavailable ? (
-        <AlertBanner tone="warning">
-          Currency exchange requests are currently paused.
-        </AlertBanner>
+        <AlertBanner tone="warning">{t.pausedBanner}</AlertBanner>
       ) : notice ? (
         <AlertBanner tone="warning">{notice}</AlertBanner>
       ) : null}
 
-      {serverError ? <AlertBanner tone="error">{serverError}</AlertBanner> : null}
+      {displayedServerError ? (
+        <AlertBanner tone="error">{displayedServerError}</AlertBanner>
+      ) : null}
 
       {/* Currency details grouped cleanly */}
       <div className="space-y-4">
@@ -504,7 +755,7 @@ export function CurrencyExchangeForm({
               htmlFor={sourceId}
               className="block text-sm font-medium text-ink"
             >
-              I have
+              {t.iHave}
             </label>
             <select
               ref={sourceSelectRef}
@@ -513,11 +764,13 @@ export function CurrencyExchangeForm({
               onChange={(e) => handleSourceChange(e.target.value)}
               disabled={unavailable}
               required
-              aria-invalid={Boolean(errors.sourceCurrencyCode)}
-              className={`mt-1.5 ${fieldClass({ hasError: Boolean(errors.sourceCurrencyCode) })}`}
+              aria-invalid={Boolean(sourceError)}
+              className={`mt-1.5 ${fieldClass({ hasError: Boolean(sourceError) })}`}
             >
               <option value="">
-                {unavailable ? "Temporarily unavailable" : "Select currency…"}
+                {unavailable
+                  ? t.temporarilyUnavailable
+                  : t.selectCurrencyPlaceholder}
               </option>
               {sourceOptions.map((c) => (
                 <option key={c.code} value={c.code}>
@@ -525,7 +778,7 @@ export function CurrencyExchangeForm({
                 </option>
               ))}
             </select>
-            <FieldError message={errors.sourceCurrencyCode} />
+            <FieldError message={sourceError} />
           </div>
 
           <div className="min-w-0">
@@ -533,7 +786,7 @@ export function CurrencyExchangeForm({
               htmlFor={targetId}
               className="block text-sm font-medium text-ink"
             >
-              I want
+              {t.iWant}
             </label>
             <select
               ref={targetSelectRef}
@@ -543,17 +796,18 @@ export function CurrencyExchangeForm({
               disabled={
                 unavailable ||
                 targetLockedToRmb ||
-                (!sourceCurrencyCode && targetCurrencyCode !== base.code)
+                (!sourceCurrencyCode &&
+                  targetCurrencyCode !== localizedBase.code)
               }
               required
-              aria-invalid={Boolean(errors.targetCurrencyCode)}
-              className={`mt-1.5 ${fieldClass({ hasError: Boolean(errors.targetCurrencyCode) })}`}
+              aria-invalid={Boolean(targetError)}
+              className={`mt-1.5 ${fieldClass({ hasError: Boolean(targetError) })}`}
             >
               {targetLockedToRmb ? null : (
                 <option value="">
                   {!sourceCurrencyCode
-                    ? "Select “I have” first"
-                    : "Select currency to receive…"}
+                    ? t.selectIHaveFirst
+                    : t.selectTargetPlaceholder}
                 </option>
               )}
               {targetOptions.map((c) => (
@@ -564,16 +818,19 @@ export function CurrencyExchangeForm({
             </select>
             {targetLockedToRmb ? (
               <p className="mt-1 text-xs text-ink-subtle">
-                This exchange receives {base.displayLabel}.
+                {t.receivesBaseHelperTemplate.replace(
+                  "{currency}",
+                  localizedBase.displayLabel
+                )}
               </p>
             ) : null}
-            <FieldError message={errors.targetCurrencyCode} />
+            <FieldError message={targetError} />
           </div>
         </div>
 
         <fieldset disabled={unavailable} className="space-y-2 pt-1">
           <legend className="block text-sm font-medium text-ink">
-            Which amount do you know?
+            {t.whichAmountLegend}
           </legend>
           <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:gap-3">
             <label
@@ -625,7 +882,7 @@ export function CurrencyExchangeForm({
           </label>
           <div
             className={`mt-1.5 flex overflow-hidden rounded-md border transition-colors duration-150 focus-within:border-focus focus-within:ring-1 focus-within:ring-focus ${
-              errors.amountOffered ? "border-danger-text" : "border-border-strong"
+              amountError ? "border-danger-text" : "border-border-strong"
             }`}
           >
             <input
@@ -638,14 +895,12 @@ export function CurrencyExchangeForm({
               onChange={(e) => {
                 setAmountOffered(e.target.value);
                 if (amountClearedPrompt) setAmountClearedPrompt(false);
-                if (errors.amountOffered) {
-                  setErrors((prev) => ({ ...prev, amountOffered: "" }));
-                }
+                if (amountError) clearFieldError("amountOffered");
               }}
               disabled={unavailable}
-              placeholder="Enter your amount"
+              placeholder={t.enterAmountPlaceholder}
               required
-              aria-invalid={Boolean(errors.amountOffered)}
+              aria-invalid={Boolean(amountError)}
               className="tabular-nums min-h-[44px] block w-full min-w-0 bg-surface px-3 py-2 text-sm text-ink placeholder:text-[#7D8C95] focus:outline-none disabled:bg-neutral-bg"
             />
             {amountUnitLabel ? (
@@ -656,31 +911,33 @@ export function CurrencyExchangeForm({
           </div>
           {amountClearedPrompt ? (
             <p role="status" className="mt-1.5 text-xs font-medium text-accent">
-              Amount cleared—please enter the amount for this selection.
+              {t.amountClearedPrompt}
             </p>
           ) : (
             <p className="mt-1.5 text-xs text-ink-subtle">
               {amountSide === "want"
-                ? `Enter how much ${targetShortLabel || "you’d like"} to receive. We’ll message you privately with a rate.`
-                : `Enter how much ${sourceShortLabel || "you have"} to exchange. We’ll message you privately with a rate.`}
+                ? targetShortLabel
+                  ? t.wantAmountHelperWithCode.replace("{code}", targetShortLabel)
+                  : t.wantAmountHelperNoCode
+                : sourceShortLabel
+                  ? t.haveAmountHelperWithCode.replace("{code}", sourceShortLabel)
+                  : t.haveAmountHelperNoCode}
             </p>
           )}
-          <FieldError message={errors.amountOffered} />
+          <FieldError message={amountError} />
         </div>
       </div>
 
       {/* Contact section */}
       <div className="space-y-4 border-t border-border pt-6">
-        <h2 className="text-base font-semibold text-ink">
-          How can we reach you?
-        </h2>
+        <h2 className="text-base font-semibold text-ink">{t.contactHeading}</h2>
 
         <div>
           <label
             htmlFor={wechatIdInput}
             className="block text-sm font-medium text-ink"
           >
-            WeChat ID
+            {t.wechatLabel}
           </label>
           <input
             ref={wechatInputRef}
@@ -689,15 +946,15 @@ export function CurrencyExchangeForm({
             value={wechatId}
             onChange={(e) => {
               setWechatId(e.target.value);
-              if (errors.wechatId) setErrors((p) => ({ ...p, wechatId: "" }));
+              if (wechatError) clearFieldError("wechatId");
             }}
             disabled={unavailable}
-            placeholder="Your WeChat ID (no spaces)"
+            placeholder={t.wechatPlaceholder}
             required
-            aria-invalid={Boolean(errors.wechatId)}
-            className={`mt-1.5 ${fieldClass({ hasError: Boolean(errors.wechatId) })}`}
+            aria-invalid={Boolean(wechatError)}
+            className={`mt-1.5 ${fieldClass({ hasError: Boolean(wechatError) })}`}
           />
-          <FieldError message={errors.wechatId} />
+          <FieldError message={wechatError} />
         </div>
 
         <div>
@@ -705,20 +962,21 @@ export function CurrencyExchangeForm({
             htmlFor={waNumId}
             className="block text-sm font-medium text-ink"
           >
-            WhatsApp number
+            {t.whatsappLabel}
           </label>
           <div className="mt-1.5 flex gap-2">
             <CallingCodePicker
               id={waCodeId}
-              label="WhatsApp calling code"
+              label={t.whatsappCallingCodeLabel}
               value={whatsappCode}
               onChange={(code) => {
                 setWhatsappCode(code);
-                setErrors((prev) => ({ ...prev, whatsappCode: "" }));
+                clearFieldError("whatsappCode");
               }}
               disabled={unavailable}
               required
-              ariaInvalid={Boolean(errors.whatsappCode)}
+              ariaInvalid={Boolean(waCodeError)}
+              locale={locale}
             />
             <input
               ref={waNumberInputRef}
@@ -728,22 +986,20 @@ export function CurrencyExchangeForm({
               value={whatsappNumber}
               onChange={(e) => {
                 setWhatsappNumber(e.target.value);
-                if (errors.whatsappNumber) {
-                  setErrors((p) => ({ ...p, whatsappNumber: "" }));
-                }
+                if (waNumberError) clearFieldError("whatsappNumber");
               }}
               disabled={unavailable}
-              placeholder="Your WhatsApp number"
+              placeholder={t.whatsappPlaceholder}
               required
-              aria-invalid={Boolean(errors.whatsappNumber)}
-              className={`flex-1 ${fieldClass({ hasError: Boolean(errors.whatsappNumber), tabular: true })}`}
+              aria-invalid={Boolean(waNumberError)}
+              className={`flex-1 ${fieldClass({ hasError: Boolean(waNumberError), tabular: true })}`}
             />
           </div>
           <p className="mt-1.5 text-xs text-ink-subtle">
-            Select or type any country calling code.
+            {t.callingCodeHelper}
           </p>
-          <FieldError message={errors.whatsappCode} />
-          <FieldError message={errors.whatsappNumber} />
+          <FieldError message={waCodeError} />
+          <FieldError message={waNumberError} />
         </div>
 
         <div>
@@ -759,7 +1015,7 @@ export function CurrencyExchangeForm({
               disabled={unavailable}
               className="h-4 w-4 rounded border-border-strong accent-[#AC402A]"
             />
-            Use my WhatsApp number as my phone number.
+            {t.phoneSameCheckbox}
           </label>
         </div>
 
@@ -769,20 +1025,21 @@ export function CurrencyExchangeForm({
               htmlFor={phoneNumId}
               className="block text-sm font-medium text-ink"
             >
-              Phone number
+              {t.phoneLabel}
             </label>
             <div className="mt-1.5 flex gap-2">
               <CallingCodePicker
                 id={phoneCodeId}
-                label="Phone calling code"
+                label={t.phoneCallingCodeLabel}
                 value={phoneCode}
                 onChange={(code) => {
                   setPhoneCode(code);
-                  setErrors((prev) => ({ ...prev, phoneCode: "" }));
+                  clearFieldError("phoneCode");
                 }}
                 disabled={unavailable}
                 required
-                ariaInvalid={Boolean(errors.phoneCode)}
+                ariaInvalid={Boolean(phoneCodeError)}
+                locale={locale}
               />
               <input
                 ref={phoneNumberInputRef}
@@ -792,36 +1049,34 @@ export function CurrencyExchangeForm({
                 value={phoneNumber}
                 onChange={(e) => {
                   setPhoneNumber(e.target.value);
-                  if (errors.phoneNumber) {
-                    setErrors((p) => ({ ...p, phoneNumber: "" }));
-                  }
+                  if (phoneNumberError) clearFieldError("phoneNumber");
                 }}
                 disabled={unavailable}
-                placeholder="Your phone number"
+                placeholder={t.phonePlaceholder}
                 required
-                aria-invalid={Boolean(errors.phoneNumber)}
-                className={`flex-1 ${fieldClass({ hasError: Boolean(errors.phoneNumber), tabular: true })}`}
+                aria-invalid={Boolean(phoneNumberError)}
+                className={`flex-1 ${fieldClass({ hasError: Boolean(phoneNumberError), tabular: true })}`}
               />
             </div>
-            <FieldError message={errors.phoneCode} />
-            <FieldError message={errors.phoneNumber} />
+            <FieldError message={phoneCodeError} />
+            <FieldError message={phoneNumberError} />
           </div>
         ) : null}
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-5">
         <Link
-          href="/"
+          href={homeHref}
           className="text-sm font-medium text-ink-muted transition-colors duration-150 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
         >
-          Back to homepage
+          {navT.backToHomepage}
         </Link>
         <button
           type="submit"
           disabled={submitting || unavailable}
           className={buttonClass({ variant: "primary", size: "md" })}
         >
-          {submitting ? "Sending request…" : "Request my quote"}
+          {submitting ? t.submittingButton : t.submitButton}
         </button>
       </div>
     </form>

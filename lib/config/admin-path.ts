@@ -16,6 +16,7 @@ const RESERVED_ROOT_SEGMENTS = new Set([
   "customer",
   "favicon.ico",
   "for-travelers",
+  "fr",
   "images",
   "onboarding",
   "privacy",

@@ -4,52 +4,66 @@ import { ChevronDown } from "lucide-react";
 import Link from "next/link";
 import { useId, useState } from "react";
 import { textLinkClass } from "@/components/ui/primitives";
+import {
+  DEFAULT_LOCALE,
+  localizePublicPath,
+  type Locale,
+} from "@/lib/i18n/config";
+import { getMessages } from "@/lib/i18n/messages";
 
 interface FaqItem {
+  id: string;
   question: string;
   renderAnswer: () => React.ReactNode;
 }
 
-const FAQ_ITEMS: readonly FaqItem[] = [
-  {
-    question: "Can you help with my route?",
-    renderAnswer: () => (
-      <>
-        Every trip starts or ends in China.{" "}
-        <Link href="/send-an-item#check-route" className={textLinkClass}>
-          Check the two countries
-        </Link>{" "}
-        on our Send an item page to see whether you can make a request.
-      </>
-    ),
-  },
-  {
-    question: "How much will it cost to send my item?",
-    renderAnswer: () =>
-      "Travelers set a price per kilo. If we find someone for your item, we’ll tell you the total before you agree.",
-  },
-  {
-    question: "Do I need to find a traveler myself?",
-    renderAnswer: () =>
-      "No. Tell us what you’d like to send. We’ll look for someone flying your way and contact you privately if we find a fit.",
-  },
-  {
-    question: "Can I choose what I carry?",
-    renderAnswer: () =>
-      "Yes. You can set limits when you add your trip. We’ll share the item details with you so you can decide.",
-  },
-  {
-    question: "Do I need an account for a currency quote?",
-    renderAnswer: () =>
-      "No. Choose your currencies and leave your contact details. We’ll reply to you privately.",
-  },
-];
-
-export function FaqSection() {
+export function FaqSection({ locale = DEFAULT_LOCALE }: { locale?: Locale }) {
   const baseId = useId();
   const [openItems, setOpenItems] = useState<Record<number, boolean>>({
     0: true,
   });
+
+  const faqCopy = getMessages(locale).home.faq;
+  const routeCheckHref = localizePublicPath(
+    "/send-an-item#check-route",
+    locale
+  );
+
+  const items: readonly FaqItem[] = [
+    {
+      id: "route",
+      question: faqCopy.items.routeQuestion,
+      renderAnswer: () => (
+        <>
+          {faqCopy.items.routeAnswerBeforeLink}{" "}
+          <Link href={routeCheckHref} className={textLinkClass}>
+            {faqCopy.items.routeAnswerLinkText}
+          </Link>{" "}
+          {faqCopy.items.routeAnswerAfterLink}
+        </>
+      ),
+    },
+    {
+      id: "cost",
+      question: faqCopy.items.costQuestion,
+      renderAnswer: () => faqCopy.items.costAnswer,
+    },
+    {
+      id: "find-traveler",
+      question: faqCopy.items.findTravelerQuestion,
+      renderAnswer: () => faqCopy.items.findTravelerAnswer,
+    },
+    {
+      id: "choose-carry",
+      question: faqCopy.items.chooseCarryQuestion,
+      renderAnswer: () => faqCopy.items.chooseCarryAnswer,
+    },
+    {
+      id: "account-quote",
+      question: faqCopy.items.accountQuoteQuestion,
+      renderAnswer: () => faqCopy.items.accountQuoteAnswer,
+    },
+  ];
 
   function toggleItem(index: number) {
     setOpenItems((prev) => ({ ...prev, [index]: !prev[index] }));
@@ -66,18 +80,18 @@ export function FaqSection() {
             id="faq-heading"
             className="text-2xl font-semibold tracking-tight text-ink sm:text-3xl"
           >
-            Before you send or travel
+            {faqCopy.heading}
           </h2>
         </div>
 
         <div className="divide-y divide-border border-y border-border lg:col-span-8">
-          {FAQ_ITEMS.map((item, index) => {
+          {items.map((item, index) => {
             const isOpen = Boolean(openItems[index]);
             const buttonId = `${baseId}-q-${index}`;
             const panelId = `${baseId}-a-${index}`;
 
             return (
-              <div key={item.question}>
+              <div key={item.id}>
                 <h3>
                   <button
                     id={buttonId}

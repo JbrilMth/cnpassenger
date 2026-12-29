@@ -6,12 +6,22 @@ import {
   getPublicHeaderStateFromContext,
 } from "@/lib/auth/session";
 import { getPublicSupportEmail } from "@/lib/config/site";
+import {
+  DEFAULT_LOCALE,
+  localizePublicPath,
+  type Locale,
+} from "@/lib/i18n/config";
+import { getMessages } from "@/lib/i18n/messages";
 
-async function FooterAccountLink() {
+async function FooterAccountLink({ locale }: { locale: Locale }) {
   const ctx = await getAuthContext();
   const state = getPublicHeaderStateFromContext(ctx);
-  const href = state.workspaceHref ?? "/auth/sign-in";
-  const label = state.workspaceLabel ?? "Sign in";
+  const t = getMessages(locale).nav;
+  const href = state.workspaceHref
+    ? localizePublicPath(state.workspaceHref, locale)
+    : localizePublicPath("/auth/sign-in", locale);
+  const label = state.workspaceHref ? t.myAccount : t.signIn;
+
   return (
     <Link
       href={href}
@@ -22,18 +32,25 @@ async function FooterAccountLink() {
   );
 }
 
-export function PublicFooter() {
+export function PublicFooter({
+  locale = DEFAULT_LOCALE,
+}: {
+  locale?: Locale;
+}) {
   const supportEmail = getPublicSupportEmail();
+  const t = getMessages(locale).nav;
+  const homeHref = localizePublicPath("/", locale);
+  const signInHref = localizePublicPath("/auth/sign-in", locale);
 
   return (
     <footer className="border-t border-border bg-surface-subtle">
       <div className="mx-auto max-w-[1200px] px-5 py-10 sm:px-6 lg:px-8">
         <div className="flex flex-col justify-between gap-8 md:flex-row md:items-center">
           <div className="space-y-2">
-            <BrandLogo href="/" size="sm" />
+            <BrandLogo href={homeHref} size="sm" />
             {supportEmail ? (
               <p className="text-sm text-ink-muted">
-                Support:{" "}
+                {t.supportPrefix}{" "}
                 <a
                   href={`mailto:${supportEmail}`}
                   className="font-medium text-ink underline hover:text-accent"
@@ -45,41 +62,41 @@ export function PublicFooter() {
           </div>
 
           <nav
-            aria-label="Footer"
+            aria-label={t.footerLabel}
             className="grid grid-cols-2 gap-x-10 gap-y-2.5 text-sm font-medium text-ink-muted sm:grid-cols-3"
           >
             <Link
-              href="/send-an-item"
+              href={localizePublicPath("/send-an-item", locale)}
               className="hover:text-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
             >
-              Send an item
+              {t.sendAnItem}
             </Link>
             <Link
-              href="/for-travelers"
+              href={localizePublicPath("/for-travelers", locale)}
               className="hover:text-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
             >
-              For travelers
+              {t.forTravelers}
             </Link>
             <Link
-              href="/currency-exchange"
+              href={localizePublicPath("/currency-exchange", locale)}
               className="hover:text-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
             >
-              Exchange RMB
+              {t.exchangeRmb}
             </Link>
             <Suspense
               fallback={
-                <Link href="/auth/sign-in" className="hover:text-ink hover:underline">
-                  Sign in
+                <Link href={signInHref} className="hover:text-ink hover:underline">
+                  {t.signIn}
                 </Link>
               }
             >
-              <FooterAccountLink />
+              <FooterAccountLink locale={locale} />
             </Suspense>
             <Link
-              href="/privacy"
+              href={localizePublicPath("/privacy", locale)}
               className="hover:text-ink hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
             >
-              Privacy notice
+              {t.privacyNotice}
             </Link>
           </nav>
         </div>

@@ -1,3 +1,10 @@
+import {
+  DEFAULT_LOCALE,
+  parseLocalizedPositiveDecimal,
+  type Locale,
+} from "@/lib/i18n/config";
+import { getMessages } from "@/lib/i18n/messages";
+
 export type ExchangeAmountSide = "have" | "want";
 
 export interface ExchangeCurrencyOption {
@@ -15,14 +22,7 @@ export const BASE_RMB_OPTION: ExchangeCurrencyOption = {
 };
 
 export function sanitizePositiveAmountQuery(raw?: string | null): string {
-  const cleaned = raw?.replace(/,/g, "").trim() ?? "";
-  if (!cleaned) return "";
-  if (!/^\d{1,14}(\.\d{1,2})?$/.test(cleaned)) return "";
-  const [whole, frac = ""] = cleaned.split(".");
-  if (BigInt(whole) === BigInt(0) && BigInt(frac.padEnd(2, "0")) === BigInt(0)) {
-    return "";
-  }
-  return cleaned;
+  return parseLocalizedPositiveDecimal(raw);
 }
 
 export function shouldClearAmountOnCurrencyChange(
@@ -111,7 +111,11 @@ export function resolveExchangeShortcutParams(params: {
   amount?: string;
   base: ExchangeCurrencyOption;
   partners: ExchangeCurrencyOption[];
+  locale?: Locale;
 }): ResolvedExchangeShortcut {
+  const locale = params.locale ?? DEFAULT_LOCALE;
+  const notices = getMessages(locale).exchangePage.shortcutNotices;
+
   const rawFrom = params.from?.trim().toUpperCase() ?? "";
   const rawTo = params.to?.trim().toUpperCase() ?? "";
   const rawSide = params.side?.trim().toLowerCase() ?? "";
@@ -174,12 +178,14 @@ export function resolveExchangeShortcutParams(params: {
 
   // Case 1: RMB -> unavailable/missing partner currency: retain RMB in "I have"
   if (fromIsBase && !toIsBase) {
-    const keepAmount = sideValid && resolvedSide === "have" ? sanitizedAmount : "";
+    const keepAmount =
+      sideValid && resolvedSide === "have" ? sanitizedAmount : "";
     const notice = toCode
-      ? keepAmount
-        ? `${toCode} is no longer available. We kept your Chinese yuan (RMB) amount—please select another currency for “I want”.`
-        : `${toCode} is no longer available. Your Chinese yuan (RMB) selection was kept—please select another currency for “I want”.`
-      : "Your Chinese yuan (RMB) selection was kept—please select a currency for “I want”.";
+      ? (keepAmount
+          ? notices.targetDisabledKeepRmb
+          : notices.targetDisabledKeepSelection
+        ).replace("{code}", toCode)
+      : notices.targetMissingKeepRmb;
 
     return {
       initialSourceCode: params.base.code,
@@ -194,12 +200,14 @@ export function resolveExchangeShortcutParams(params: {
 
   // Case 2: unavailable/missing partner currency -> RMB: retain RMB in "I want"
   if (toIsBase && !fromIsBase) {
-    const keepAmount = sideValid && resolvedSide === "want" ? sanitizedAmount : "";
+    const keepAmount =
+      sideValid && resolvedSide === "want" ? sanitizedAmount : "";
     const notice = fromCode
-      ? keepAmount
-        ? `${fromCode} is no longer available. We kept your Chinese yuan (RMB) amount—please select another currency for “I have”.`
-        : `${fromCode} is no longer available. Please select another available currency for “I have”.`
-      : "Please select an available currency for “I have”.";
+      ? (keepAmount
+          ? notices.sourceDisabledKeepRmb
+          : notices.sourceDisabledSelectOther
+        ).replace("{code}", fromCode)
+      : notices.sourceMissing;
 
     return {
       initialSourceCode: "",
@@ -222,7 +230,7 @@ export function resolveExchangeShortcutParams(params: {
     focusFieldOnMount: "source",
     initialNotice:
       fromIsEnabledPartner && toIsEnabledPartner
-        ? "Every exchange pairs Chinese yuan (RMB) with one available currency. Please choose your currencies."
-        : "Please choose an available currency paired with Chinese yuan (RMB).",
+        ? notices.bothPartners
+        : notices.chooseAvailablePair,
   };
 }

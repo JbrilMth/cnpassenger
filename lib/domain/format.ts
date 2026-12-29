@@ -1,3 +1,11 @@
+import {
+  DEFAULT_LOCALE,
+  formatLocalizedCurrencyAmount,
+  parseLocalizedPositiveDecimal,
+  type Locale,
+} from "@/lib/i18n/config";
+import { getMessages } from "@/lib/i18n/messages";
+
 /**
  * Exact two-decimal arithmetic using integer hundredths so weights and RMB prices
  * never drift from IEEE-754 binary floating-point rounding.
@@ -61,30 +69,30 @@ export function formatReference(
  * without converting through IEEE-754 floating-point numbers.
  */
 export function normalizeExactMonetaryDecimal(value: string | number): string {
-  const raw =
-    typeof value === "number" ? String(value) : String(value).replace(/,/g, "").trim();
-  if (!/^\d{1,14}(\.\d{1,2})?$/.test(raw)) {
-    throw new Error("Amount must be a positive number with up to 2 decimal places.");
+  const rawInput = typeof value === "number" ? String(value) : String(value);
+  const parsed = parseLocalizedPositiveDecimal(rawInput);
+  if (!parsed) {
+    // Distinguish zero from malformed inputs to keep validation messages clear
+    const compact = rawInput.trim().replace(/[\s\u00A0\u202F']/g, "");
+    if (/^0+([.,]0{1,2})?$/.test(compact)) {
+      throw new Error("Amount must be greater than 0.");
+    }
+    throw new Error(
+      "Amount must be a positive number with up to 2 decimal places."
+    );
   }
-  const [wholeRaw, fracRaw = ""] = raw.split(".");
+  const [wholeRaw, fracRaw = ""] = parsed.split(".");
   const whole = wholeRaw.replace(/^0+(?=\d)/, "");
   const frac = fracRaw.padEnd(2, "0");
-  if (BigInt(whole) === BigInt(0) && BigInt(frac) === BigInt(0)) {
-    throw new Error("Amount must be greater than 0.");
-  }
   return `${whole}.${frac}`;
 }
 
 export function formatExactCurrencyAmount(
   amountStr: string,
-  shortLabel: string
+  shortLabel: string,
+  locale: Locale = DEFAULT_LOCALE
 ): string {
-  const cleaned = amountStr.trim();
-  const [wholeRaw, fracRaw = "00"] = cleaned.split(".");
-  const wholeFormatted = wholeRaw.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-  const formatted =
-    fracRaw === "00" ? wholeFormatted : `${wholeFormatted}.${fracRaw.replace(/0+$/, "")}`;
-  return `${formatted} ${shortLabel}`;
+  return formatLocalizedCurrencyAmount(amountStr, shortLabel, locale);
 }
 
 export function formatExchangeSideSummary(params: {
@@ -93,6 +101,7 @@ export function formatExchangeSideSummary(params: {
   sourceShortLabel: string;
   targetShortLabel: string;
   amountShortLabel?: string | null;
+  locale?: Locale;
 }): {
   side: "have" | "want";
   amountShortLabel: string;
@@ -101,23 +110,30 @@ export function formatExchangeSideSummary(params: {
   directionLabel: string;
   amountSideLabel: string;
 } {
+  const locale = params.locale ?? DEFAULT_LOCALE;
+  const copy = getMessages(locale).exchangePage;
   const side: "have" | "want" = params.amountSide === "want" ? "want" : "have";
   const amountShort =
     params.amountShortLabel ||
     (side === "have" ? params.sourceShortLabel : params.targetShortLabel);
   const formattedAmount = formatExactCurrencyAmount(
     params.amountOffered,
-    amountShort
+    amountShort,
+    locale
   );
   const headline =
     side === "have"
-      ? `Has ${formattedAmount} · Wants ${params.targetShortLabel}`
-      : `Wants ${formattedAmount} · Pays in ${params.sourceShortLabel}`;
+      ? `${copy.summaryHasPrefix} ${formattedAmount} · ${copy.summaryWantsConnector} ${params.targetShortLabel}`
+      : `${copy.summaryWantsPrefix} ${formattedAmount} · ${copy.summaryPaysInConnector} ${params.sourceShortLabel}`;
   const directionLabel = `${params.sourceShortLabel} → ${params.targetShortLabel}`;
   const amountSideLabel =
     side === "have"
-      ? `Amount you have (${amountShort})`
-      : `Amount you want (${amountShort})`;
+      ? locale === "fr"
+        ? `${copy.amountIHave} (${amountShort})`
+        : `Amount you have (${amountShort})`
+      : locale === "fr"
+        ? `${copy.amountIWant} (${amountShort})`
+        : `Amount you want (${amountShort})`;
 
   return {
     side,

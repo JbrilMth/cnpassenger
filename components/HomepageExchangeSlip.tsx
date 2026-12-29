@@ -2,7 +2,7 @@
 
 import { ArrowLeftRight, ChevronDown } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useId, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { AlertBanner, buttonClass } from "@/components/ui/primitives";
 import {
   BASE_RMB_OPTION,
@@ -12,23 +12,50 @@ import {
   type ExchangeAmountSide,
   type ExchangeCurrencyOption,
 } from "@/lib/domain/exchange-helpers";
+import {
+  DEFAULT_LOCALE,
+  formatEditableDecimalForLocale,
+  localizeCurrencyOption,
+  localizePublicPath,
+  type Locale,
+} from "@/lib/i18n/config";
+import {
+  clearFormDraft,
+  hydrateFormDraftOnMount,
+  setFormDraft,
+} from "@/lib/i18n/form-draft-store";
+import { getMessages } from "@/lib/i18n/messages";
 
 export interface HomepageExchangeSlipProps {
   baseCurrency?: ExchangeCurrencyOption;
   partnerCurrencies: ExchangeCurrencyOption[];
   initialLoadError?: boolean;
+  locale?: Locale;
+}
+
+type BookingBarErrorCode = "selectSource" | "selectTarget" | "invalidAmount";
+
+interface HomepageExchangeDraft {
+  sourceCode: string;
+  targetCode: string;
+  amountSide: ExchangeAmountSide;
+  amount: string;
+  amountClearedNotice: boolean;
+  errorCode: BookingBarErrorCode | null;
 }
 
 export function HomepageExchangeSlip({
   baseCurrency = BASE_RMB_OPTION,
   partnerCurrencies: initialPartners,
   initialLoadError = false,
+  locale = DEFAULT_LOCALE,
 }: HomepageExchangeSlipProps) {
   const router = useRouter();
   const sourceId = useId();
   const targetId = useId();
   const amountModeId = useId();
   const amountId = useId();
+  const t = getMessages(locale).home.exchange;
 
   const sourceRef = useRef<HTMLSelectElement>(null);
   const targetRef = useRef<HTMLSelectElement>(null);
@@ -46,18 +73,82 @@ export function HomepageExchangeSlip({
   const [amountSide, setAmountSide] = useState<ExchangeAmountSide>("have");
   const [amount, setAmount] = useState("");
   const [amountClearedNotice, setAmountClearedNotice] = useState(false);
-  const [fieldError, setFieldError] = useState<{
-    field: "source" | "target" | "amount";
-    message: string;
-  } | null>(null);
+  const [errorCode, setErrorCode] = useState<BookingBarErrorCode | null>(null);
 
-  const paused = !loadError && partners.length === 0;
-  const allOptions = [base, ...partners];
+  const localizedBase = useMemo(
+    () => localizeCurrencyOption(base, locale),
+    [base, locale]
+  );
+
+  const localizedPartners = useMemo(
+    () =>
+      partners
+        .map((p) => localizeCurrencyOption(p, locale))
+        .sort((a, b) =>
+          a.name.localeCompare(b.name, locale === "fr" ? "fr" : "en")
+        ),
+    [partners, locale]
+  );
+
+  // Restore any in-progress booking bar state after switching EN <-> FR
+  useEffect(() => {
+    return hydrateFormDraftOnMount<HomepageExchangeDraft>(
+      "homepage-exchange",
+      (draft) => {
+        const validCodes = new Set([base.code, ...partners.map((p) => p.code)]);
+        const nextSource = validCodes.has(draft.sourceCode)
+          ? draft.sourceCode
+          : "";
+        const nextTarget = validCodes.has(draft.targetCode)
+          ? draft.targetCode
+          : "";
+
+        setSourceCode(nextSource);
+        setTargetCode(nextTarget);
+        setAmountSide(draft.amountSide === "want" ? "want" : "have");
+        setAmount(
+          draft.amount
+            ? formatEditableDecimalForLocale(draft.amount, locale)
+            : ""
+        );
+        setAmountClearedNotice(Boolean(draft.amountClearedNotice));
+        setErrorCode(draft.errorCode ?? null);
+      }
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Keep in-progress entries in RAM only (flushed solely on language switch click)
+  useEffect(() => {
+    if (
+      sourceCode ||
+      targetCode ||
+      amount ||
+      amountSide !== "have" ||
+      errorCode ||
+      amountClearedNotice
+    ) {
+      setFormDraft<HomepageExchangeDraft>("homepage-exchange", {
+        sourceCode,
+        targetCode,
+        amountSide,
+        amount,
+        amountClearedNotice,
+        errorCode,
+      });
+    } else {
+      clearFormDraft("homepage-exchange");
+    }
+  }, [sourceCode, targetCode, amountSide, amount, amountClearedNotice, errorCode]);
+
+  const paused = !loadError && localizedPartners.length === 0;
+  const allOptions = [localizedBase, ...localizedPartners];
 
   // When one side is RMB, the other side offers partner currencies so RMB<->RMB cannot be chosen.
-  // When both sides are empty or a partner is selected, both dropdowns stay interactive and enforce RMB on the opposite side.
-  const sourceOptions = targetCode === base.code ? partners : allOptions;
-  const targetOptions = sourceCode === base.code ? partners : allOptions;
+  const sourceOptions =
+    targetCode === localizedBase.code ? localizedPartners : allOptions;
+  const targetOptions =
+    sourceCode === localizedBase.code ? localizedPartners : allOptions;
 
   const selectedSource = allOptions.find((c) => c.code === sourceCode) ?? null;
   const selectedTarget = allOptions.find((c) => c.code === targetCode) ?? null;
@@ -69,10 +160,23 @@ export function HomepageExchangeSlip({
     amountSide === "have" ? selectedSource : selectedTarget;
   const activeShortLabel = activeCurrency?.shortLabel ?? "";
 
+  const errorField: "source" | "target" | "amount" | null =
+    errorCode === "selectSource"
+      ? "source"
+      : errorCode === "selectTarget"
+        ? "target"
+        : errorCode === "invalidAmount"
+          ? "amount"
+          : null;
+  const errorMessage = errorCode ? t.errors[errorCode] : null;
+
   async function handleRetry() {
     setRetrying(true);
     try {
-      const res = await fetch("/api/exchange/currencies", { cache: "no-store" });
+      const res = await fetch("/api/exchange/currencies", {
+        cache: "no-store",
+        headers: { "x-cnp-locale": locale },
+      });
       if (!res.ok) {
         setLoadError(true);
         return;
@@ -117,13 +221,13 @@ export function HomepageExchangeSlip({
   function handleSourceChange(nextSource: string) {
     let nextTarget = targetCode;
     if (!nextSource) {
-      nextTarget = targetCode === base.code ? targetCode : "";
-    } else if (nextSource === base.code) {
-      nextTarget = partners.some((p) => p.code === targetCode)
+      nextTarget = targetCode === localizedBase.code ? targetCode : "";
+    } else if (nextSource === localizedBase.code) {
+      nextTarget = localizedPartners.some((p) => p.code === targetCode)
         ? targetCode
         : "";
-    } else if (partners.some((p) => p.code === nextSource)) {
-      nextTarget = base.code;
+    } else if (localizedPartners.some((p) => p.code === nextSource)) {
+      nextTarget = localizedBase.code;
     }
 
     applyAmountPreservation({
@@ -133,14 +237,14 @@ export function HomepageExchangeSlip({
     });
     setSourceCode(nextSource);
     setTargetCode(nextTarget);
-    setFieldError(null);
+    setErrorCode(null);
   }
 
   function handleTargetChange(nextTarget: string) {
     const nextSource = computeSourceOnTargetChange(
       nextTarget,
       sourceCode,
-      partners
+      localizedPartners
     );
     applyAmountPreservation({
       nextSource,
@@ -149,7 +253,7 @@ export function HomepageExchangeSlip({
     });
     setSourceCode(nextSource);
     setTargetCode(nextTarget);
-    setFieldError(null);
+    setErrorCode(null);
   }
 
   function handleSwap() {
@@ -163,7 +267,7 @@ export function HomepageExchangeSlip({
     });
     setSourceCode(nextSource);
     setTargetCode(nextTarget);
-    setFieldError(null);
+    setErrorCode(null);
   }
 
   function handleAmountSideChange(nextSide: ExchangeAmountSide) {
@@ -174,7 +278,7 @@ export function HomepageExchangeSlip({
       nextSide,
     });
     setAmountSide(nextSide);
-    setFieldError(null);
+    setErrorCode(null);
   }
 
   function handleSubmit(e: React.FormEvent) {
@@ -182,37 +286,30 @@ export function HomepageExchangeSlip({
     if (loadError || paused) return;
 
     const rawTrimmed = amount.trim();
+    const exchangeBaseHref = localizePublicPath("/currency-exchange", locale);
 
     // Direct entry to guest exchange page if visitor has not entered anything yet
     if (!sourceCode && !targetCode && !rawTrimmed) {
-      router.push("/currency-exchange");
+      clearFormDraft("homepage-exchange");
+      router.push(exchangeBaseHref);
       return;
     }
 
     if (!sourceCode) {
-      setFieldError({
-        field: "source",
-        message: "Select the currency you have.",
-      });
+      setErrorCode("selectSource");
       sourceRef.current?.focus();
       return;
     }
 
     if (!targetCode) {
-      setFieldError({
-        field: "target",
-        message: "Select the currency you want.",
-      });
+      setErrorCode("selectTarget");
       targetRef.current?.focus();
       return;
     }
 
     const cleanedAmount = sanitizePositiveAmountQuery(rawTrimmed);
     if (rawTrimmed !== "" && !cleanedAmount) {
-      setFieldError({
-        field: "amount",
-        message: "Enter a positive amount (up to 2 decimal places).",
-      });
+      setErrorCode("invalidAmount");
       amountRef.current?.focus();
       return;
     }
@@ -226,7 +323,8 @@ export function HomepageExchangeSlip({
       params.set("amount", cleanedAmount);
     }
 
-    router.push(`/currency-exchange?${params.toString()}`);
+    clearFormDraft("homepage-exchange");
+    router.push(`${exchangeBaseHref}?${params.toString()}`);
   }
 
   if (loadError) {
@@ -234,7 +332,7 @@ export function HomepageExchangeSlip({
       <div className="rounded-2xl border border-border bg-surface p-5 shadow-[0_14px_34px_-14px_rgba(20,45,59,0.18)]">
         <AlertBanner
           tone="error"
-          title="We couldn’t load available currencies right now."
+          title={t.loadErrorTitle}
           action={
             <button
               type="button"
@@ -242,11 +340,11 @@ export function HomepageExchangeSlip({
               disabled={retrying}
               className={buttonClass({ variant: "secondary", size: "md" })}
             >
-              {retrying ? "Loading…" : "Try again"}
+              {retrying ? t.loadingRetry : t.retry}
             </button>
           }
         >
-          Please try again, or open the exchange form directly.
+          {t.loadErrorBody}
         </AlertBanner>
       </div>
     );
@@ -256,7 +354,7 @@ export function HomepageExchangeSlip({
     return (
       <div className="rounded-2xl border border-border bg-surface px-6 py-5 text-center shadow-[0_14px_34px_-14px_rgba(20,45,59,0.16)]">
         <p role="status" className="text-base font-medium text-ink">
-          Currency exchange requests are currently paused.
+          {t.pausedHeading}
         </p>
       </div>
     );
@@ -270,18 +368,18 @@ export function HomepageExchangeSlip({
         className="w-full min-w-0 rounded-2xl border border-border/80 bg-surface p-3 shadow-[0_14px_34px_-14px_rgba(20,45,59,0.2)] sm:p-4 lg:flex lg:items-center lg:gap-0 lg:px-4 lg:py-3"
       >
         {/* Row 1 (mobile) / Left pair (desktop): I have + Swap + I want */}
-        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-1.5 border-b border-border pb-3.5 sm:gap-2 lg:flex lg:flex-[1.75] lg:items-center lg:gap-0 lg:border-b-0 lg:pb-0">
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-end gap-1.5 border-b border-border pb-3.5 sm:gap-2 lg:flex lg:flex-[1.55] lg:items-center lg:gap-0 lg:border-b-0 lg:pb-0">
           {/* Segment 1: I have */}
-          <div className="min-w-0 flex-1 lg:px-3">
+          <div className="min-w-0 flex-1 lg:px-2.5">
             <label
               htmlFor={sourceId}
-              className="block text-xs font-semibold text-ink sm:text-[13px]"
+              className="block text-xs font-semibold leading-snug text-ink sm:text-[13px]"
             >
-              I have
+              {t.iHave}
             </label>
             <div
               className={`relative mt-1 flex min-h-[38px] items-center rounded-md transition-colors duration-150 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus ${
-                fieldError?.field === "source" ? "ring-1 ring-danger-text" : ""
+                errorField === "source" ? "ring-1 ring-danger-text" : ""
               }`}
             >
               <div className="pointer-events-none flex w-full min-w-0 items-center justify-between gap-1.5 pr-1">
@@ -298,8 +396,8 @@ export function HomepageExchangeSlip({
                     </span>
                   </div>
                 ) : (
-                  <span className="truncate text-[13px] text-ink-subtle sm:text-[15px]">
-                    Select currency
+                  <span className="truncate text-[12px] text-ink-subtle min-[390px]:text-[13px] sm:text-[15px]">
+                    {t.selectCurrency}
                   </span>
                 )}
                 <ChevronDown
@@ -312,10 +410,10 @@ export function HomepageExchangeSlip({
                 id={sourceId}
                 value={sourceCode}
                 onChange={(e) => handleSourceChange(e.target.value)}
-                aria-invalid={fieldError?.field === "source"}
+                aria-invalid={errorField === "source"}
                 className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
               >
-                <option value="">Select currency</option>
+                <option value="">{t.selectCurrency}</option>
                 {sourceOptions.map((c) => (
                   <option key={c.code} value={c.code}>
                     {c.displayLabel}
@@ -326,17 +424,13 @@ export function HomepageExchangeSlip({
           </div>
 
           {/* Swap button */}
-          <div className="flex shrink-0 items-center justify-center lg:px-2">
+          <div className="flex shrink-0 items-center justify-center pb-0.5 lg:px-1.5 lg:pb-0">
             <button
               type="button"
               onClick={handleSwap}
               disabled={!canSwap}
-              aria-label="Swap currencies"
-              title={
-                canSwap
-                  ? "Swap currencies"
-                  : "Select both currencies to swap"
-              }
+              aria-label={t.swapAriaLabel}
+              title={canSwap ? t.swapAriaLabel : t.swapDisabledTitle}
               className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-border bg-canvas-soft text-ink transition-colors duration-150 hover:border-border-strong hover:bg-border/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus disabled:cursor-not-allowed disabled:opacity-50 lg:h-10 lg:w-10"
             >
               <ArrowLeftRight className="h-4 w-4" aria-hidden="true" />
@@ -350,16 +444,16 @@ export function HomepageExchangeSlip({
           />
 
           {/* Segment 2: I want */}
-          <div className="min-w-0 flex-1 lg:px-3">
+          <div className="min-w-0 flex-1 lg:px-2.5">
             <label
               htmlFor={targetId}
-              className="block text-xs font-semibold text-ink sm:text-[13px]"
+              className="block text-xs font-semibold leading-snug text-ink sm:text-[13px]"
             >
-              I want
+              {t.iWant}
             </label>
             <div
               className={`relative mt-1 flex min-h-[38px] items-center rounded-md transition-colors duration-150 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus ${
-                fieldError?.field === "target" ? "ring-1 ring-danger-text" : ""
+                errorField === "target" ? "ring-1 ring-danger-text" : ""
               }`}
             >
               <div className="pointer-events-none flex w-full min-w-0 items-center justify-between gap-1.5 pr-1">
@@ -376,8 +470,8 @@ export function HomepageExchangeSlip({
                     </span>
                   </div>
                 ) : (
-                  <span className="truncate text-[13px] text-ink-subtle sm:text-[15px]">
-                    Select currency
+                  <span className="truncate text-[12px] text-ink-subtle min-[390px]:text-[13px] sm:text-[15px]">
+                    {t.selectCurrency}
                   </span>
                 )}
                 <ChevronDown
@@ -390,10 +484,10 @@ export function HomepageExchangeSlip({
                 id={targetId}
                 value={targetCode}
                 onChange={(e) => handleTargetChange(e.target.value)}
-                aria-invalid={fieldError?.field === "target"}
+                aria-invalid={errorField === "target"}
                 className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
               >
-                <option value="">Select currency</option>
+                <option value="">{t.selectCurrency}</option>
                 {targetOptions.map((c) => (
                   <option key={c.code} value={c.code}>
                     {c.displayLabel}
@@ -411,19 +505,19 @@ export function HomepageExchangeSlip({
         />
 
         {/* Row 2 (mobile) / Segment 3 (desktop): Amount mode dropdown + Amount input */}
-        <div className="min-w-0 border-b border-border py-3.5 lg:flex-1 lg:border-b-0 lg:px-3 lg:py-0">
-          <div className="relative inline-flex items-center rounded-sm has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus">
+        <div className="min-w-0 border-b border-border py-3.5 lg:flex-[1.05] lg:border-b-0 lg:px-2.5 lg:py-0">
+          <div className="relative inline-flex max-w-full items-center rounded-sm has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus">
             <label htmlFor={amountModeId} className="sr-only">
-              Amount mode
+              {t.amountModeAriaLabel}
             </label>
             <span
               aria-hidden="true"
-              className="pointer-events-none inline-flex items-center gap-1 text-xs font-semibold text-ink sm:text-[13px]"
+              className="pointer-events-none inline-flex max-w-full items-center gap-1 text-xs font-semibold leading-snug text-ink sm:text-[13px]"
             >
-              <span>
-                {amountSide === "have" ? "Amount I have" : "Amount I want"}
+              <span className="truncate">
+                {amountSide === "have" ? t.amountIHave : t.amountIWant}
               </span>
-              <ChevronDown className="h-3.5 w-3.5 text-ink" />
+              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-ink" />
             </span>
             <select
               id={amountModeId}
@@ -431,21 +525,21 @@ export function HomepageExchangeSlip({
               onChange={(e) =>
                 handleAmountSideChange(e.target.value as ExchangeAmountSide)
               }
-              aria-label="Amount mode"
+              aria-label={t.amountModeAriaLabel}
               className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
             >
-              <option value="have">Amount I have</option>
-              <option value="want">Amount I want</option>
+              <option value="have">{t.amountIHave}</option>
+              <option value="want">{t.amountIWant}</option>
             </select>
           </div>
 
           <div
             className={`mt-1 flex min-h-[38px] w-full min-w-0 items-center gap-2 rounded-md has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-focus ${
-              fieldError?.field === "amount" ? "ring-1 ring-danger-text" : ""
+              errorField === "amount" ? "ring-1 ring-danger-text" : ""
             }`}
           >
             <label htmlFor={amountId} className="sr-only">
-              {amountSide === "have" ? "Amount I have" : "Amount I want"}
+              {amountSide === "have" ? t.amountIHave : t.amountIWant}
               {activeShortLabel ? ` (${activeShortLabel})` : ""}
             </label>
             <input
@@ -455,13 +549,13 @@ export function HomepageExchangeSlip({
               inputMode="decimal"
               size={1}
               value={amount}
-              placeholder="Enter your amount"
+              placeholder={t.enterAmountPlaceholder}
               onChange={(e) => {
                 setAmount(e.target.value);
                 if (amountClearedNotice) setAmountClearedNotice(false);
-                if (fieldError?.field === "amount") setFieldError(null);
+                if (errorCode === "invalidAmount") setErrorCode(null);
               }}
-              aria-invalid={fieldError?.field === "amount"}
+              aria-invalid={errorField === "amount"}
               style={{ outline: "none" }}
               className="tabular-nums w-full min-w-0 flex-1 bg-transparent text-base font-medium text-ink placeholder:font-normal placeholder:text-ink-subtle focus:outline-none focus-visible:outline-none lg:text-[15px]"
             />
@@ -480,34 +574,34 @@ export function HomepageExchangeSlip({
         {/* Thin desktop divider between Amount and Quote CTA */}
         <div
           aria-hidden="true"
-          className="hidden h-10 w-px shrink-0 bg-border lg:mx-3 lg:block"
+          className="hidden h-10 w-px shrink-0 bg-border lg:mx-2.5 lg:block"
         />
 
         {/* Row 3 (mobile) / Segment 4 (desktop): Burnt orange CTA */}
         <div className="pt-3.5 lg:shrink-0 lg:pl-1 lg:pt-0">
           <button
             type="submit"
-            className="inline-flex min-h-[48px] w-full cursor-pointer items-center justify-center rounded-xl bg-accent px-6 py-3 text-sm font-semibold whitespace-nowrap text-white transition-colors duration-150 hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus sm:text-[15px] lg:w-auto"
+            className="inline-flex min-h-[48px] w-full cursor-pointer items-center justify-center rounded-xl bg-accent px-5 py-3 text-sm font-semibold whitespace-nowrap text-white transition-colors duration-150 hover:bg-accent-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus sm:text-[15px] lg:w-auto"
           >
-            Get my exchange quote
+            {t.cta}
           </button>
         </div>
       </form>
 
       {/* Inline validation error or amount-cleared notice cleanly below the bar */}
-      {fieldError ? (
+      {errorMessage ? (
         <p
           role="alert"
           className="mt-2.5 text-center text-xs font-medium text-danger-text"
         >
-          {fieldError.message}
+          {errorMessage}
         </p>
       ) : amountClearedNotice ? (
         <p
           role="status"
           className="mt-2.5 text-center text-xs font-medium text-accent"
         >
-          Amount cleared—enter your new amount for this selection.
+          {t.amountClearedNotice}
         </p>
       ) : null}
     </div>

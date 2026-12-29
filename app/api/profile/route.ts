@@ -9,6 +9,8 @@ import {
 } from "@/lib/domain/format";
 import { handleUnexpectedApiError } from "@/lib/http/error-redaction";
 import { jsonError, jsonNoStore } from "@/lib/http/responses";
+import { resolveLocaleFromRequest } from "@/lib/i18n/config";
+import { getMessages } from "@/lib/i18n/messages";
 import {
   profileFormSchema,
   profileUpdateSchema,
@@ -52,16 +54,16 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
+  const locale = resolveLocaleFromRequest(request);
+  const tErrors = getMessages(locale).onboarding.errors;
+
   const auth = await requireApiAuth();
   if (!auth.ok) {
     return auth.response;
   }
 
   if (!auth.user.emailVerified) {
-    return jsonError(
-      "Please verify your email address before completing registration.",
-      403
-    );
+    return jsonError(tErrors.emailNotVerified, 403);
   }
 
   if (auth.profile) {
@@ -75,15 +77,24 @@ export async function POST(request: Request) {
   try {
     body = await request.json();
   } catch {
-    return jsonError("Invalid JSON request body.", 400);
+    return jsonError(
+      locale === "fr"
+        ? "Corps de requête JSON invalide."
+        : "Invalid JSON request body.",
+      400
+    );
   }
 
   // Strictly restrict self-registration to public roles ("traveler" | "customer")
   const parsed = profileFormSchema.safeParse(body);
   if (!parsed.success) {
-    return jsonError("Validation failed.", 400, {
-      fieldErrors: parsed.error.flatten().fieldErrors,
-    });
+    return jsonError(
+      locale === "fr" ? tErrors.validationFailed : "Validation failed.",
+      400,
+      {
+        fieldErrors: parsed.error.flatten().fieldErrors,
+      }
+    );
   }
 
   const data = parsed.data;
@@ -108,13 +119,9 @@ export async function POST(request: Request) {
       .limit(1);
 
     if (existingUsername) {
-      return jsonError(
-        "That username is already taken. Please choose another.",
-        409,
-        {
-          fieldErrors: { username: ["That username is already taken."] },
-        }
-      );
+      return jsonError(tErrors.usernameTaken, 409, {
+        fieldErrors: { username: [tErrors.usernameTaken] },
+      });
     }
 
     const [created] = await db
@@ -144,8 +151,8 @@ export async function POST(request: Request) {
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : "";
     if (message.includes("profiles_username_lower_uidx")) {
-      return jsonError("That username is already taken.", 409, {
-        fieldErrors: { username: ["That username is already taken."] },
+      return jsonError(tErrors.usernameTaken, 409, {
+        fieldErrors: { username: [tErrors.usernameTaken] },
       });
     }
     if (message.includes("profiles_auth_user_id_unique")) {

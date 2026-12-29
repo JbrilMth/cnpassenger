@@ -3,11 +3,18 @@ import { ArrowRight } from "lucide-react";
 import { SignOutButton } from "@/components/SignOutButton";
 import { buttonClass, textLinkClass } from "@/components/ui/primitives";
 import { getAuthContext, getHomePathForRole } from "@/lib/auth/session";
+import {
+  DEFAULT_LOCALE,
+  localizePublicPath,
+  type Locale,
+} from "@/lib/i18n/config";
+import { getMessages } from "@/lib/i18n/messages";
 
 export interface RoleAwareServiceActionProps {
   targetRole: "customer" | "traveler";
   ctaLabel: string;
   guestHelper: string;
+  locale?: Locale;
 }
 
 const PRIMARY_BTN_CLASS = buttonClass({ variant: "primary", size: "md" });
@@ -16,14 +23,19 @@ export async function RoleAwareServiceAction({
   targetRole,
   ctaLabel,
   guestHelper,
+  locale = DEFAULT_LOCALE,
 }: RoleAwareServiceActionProps) {
   const ctx = await getAuthContext();
-  const applyEntryHref =
-    targetRole === "customer" ? "/apply/customer" : "/apply/traveler";
+  const t = getMessages(locale).forTravelers;
+
+  const applyEntryHref = localizePublicPath(
+    targetRole === "customer" ? "/apply/customer" : "/apply/traveler",
+    locale
+  );
   const formHref =
     targetRole === "customer" ? "/customer/apply" : "/traveler/apply";
   const matchingDashboardLabel =
-    targetRole === "customer" ? "View my requests" : "View my trips";
+    targetRole === "customer" ? t.viewMyRequests : t.viewMyTrips;
   const matchingDashboardHref =
     targetRole === "customer" ? "/customer" : "/traveler";
 
@@ -31,7 +43,7 @@ export async function RoleAwareServiceAction({
     const helperText =
       !ctx || ctx.profile?.status === "deactivated"
         ? guestHelper
-        : "Finish your contact details next, then go straight to the form.";
+        : t.onboardingHelper;
 
     return (
       <div className="space-y-2.5">
@@ -56,7 +68,7 @@ export async function RoleAwareServiceAction({
           </Link>
         </div>
         <p className="text-sm text-ink-muted">
-          Signed in as @{ctx.profile.username}.{" "}
+          {t.signedInAs} @{ctx.profile.username}.{" "}
           <Link href={matchingDashboardHref} className={textLinkClass}>
             {matchingDashboardLabel}
           </Link>
@@ -68,25 +80,26 @@ export async function RoleAwareServiceAction({
   const currentWorkspaceHref = getHomePathForRole(ctx.profile.role);
   const currentWorkspaceLabel =
     ctx.profile.role === "admin"
-      ? "My account"
+      ? t.wrongRole.myAccount
       : ctx.profile.role === "traveler"
-        ? "Go to My Trips"
-        : "Go to My Requests";
-  const neededRoleWord = targetRole === "customer" ? "customer" : "traveler";
+        ? t.wrongRole.goToMyTrips
+        : t.wrongRole.goToMyRequests;
+  const currentRoleLabel =
+    ctx.profile.role === "traveler"
+      ? t.wrongRole.roleTraveler
+      : t.wrongRole.roleCustomer;
 
   return (
     <div className="max-w-xl rounded-lg border border-border bg-surface p-4 sm:p-5">
       <p className="text-sm font-semibold text-ink">
         {ctx.profile.role === "admin"
-          ? `You’re signed in as @${ctx.profile.username}`
-          : `You’re signed in with a ${ctx.profile.role} account (@${ctx.profile.username})`}
+          ? `${t.wrongRole.signedInAsAdminPrefix} @${ctx.profile.username}`
+          : `${t.wrongRole.signedInWithRolePrefix} ${currentRoleLabel} (@${ctx.profile.username})`}
       </p>
       <p className="mt-1 text-sm leading-6 text-ink-muted">
         {targetRole === "customer"
-          ? "Delivery requests use a customer account."
-          : "Trips use a traveler account."}{" "}
-        Open your current workspace below, or sign out to use a {neededRoleWord}{" "}
-        account.
+          ? `${t.wrongRole.deliveryUsesCustomer} ${t.wrongRole.switchAccountSuffixCustomer}`
+          : `${t.wrongRole.tripsUseTraveler} ${t.wrongRole.switchAccountSuffixTraveler}`}
       </p>
       <div className="mt-3.5 flex flex-wrap items-center gap-3">
         <Link href={currentWorkspaceHref} className={PRIMARY_BTN_CLASS}>
@@ -94,6 +107,7 @@ export async function RoleAwareServiceAction({
           <ArrowRight className="h-4 w-4" aria-hidden="true" />
         </Link>
         <SignOutButton
+          locale={locale}
           className={buttonClass({ variant: "secondary", size: "md" })}
         />
       </div>
@@ -105,9 +119,12 @@ export function RoleAwareServiceActionFallback({
   targetRole,
   ctaLabel,
   guestHelper,
+  locale = DEFAULT_LOCALE,
 }: RoleAwareServiceActionProps) {
-  const applyEntryHref =
-    targetRole === "customer" ? "/apply/customer" : "/apply/traveler";
+  const applyEntryHref = localizePublicPath(
+    targetRole === "customer" ? "/apply/customer" : "/apply/traveler",
+    locale
+  );
 
   return (
     <div className="space-y-2.5">

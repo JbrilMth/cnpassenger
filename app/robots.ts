@@ -6,7 +6,18 @@ export function buildRobotsConfig(siteUrl: string | null): MetadataRoute.Robots 
     rules: [
       {
         userAgent: "*",
-        allow: ["/", "/send-an-item", "/for-travelers", "/currency-exchange", "/privacy"],
+        allow: [
+          "/",
+          "/send-an-item",
+          "/for-travelers",
+          "/currency-exchange",
+          "/privacy",
+          "/fr",
+          "/fr/send-an-item",
+          "/fr/for-travelers",
+          "/fr/currency-exchange",
+          "/fr/privacy",
+        ],
         disallow: [
           "/admin",
           "/customer",
@@ -15,6 +26,9 @@ export function buildRobotsConfig(siteUrl: string | null): MetadataRoute.Robots 
           "/profile",
           "/auth/",
           "/apply/",
+          "/fr/auth/",
+          "/fr/apply/",
+          "/fr/onboarding",
           "/api/",
         ],
       },

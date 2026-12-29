@@ -2,7 +2,13 @@
 
 import { useId } from "react";
 import { fieldClass, FieldError } from "@/components/ui/primitives";
-import { CALLING_CODES } from "@/lib/constants/locations";
+import { COUNTRIES } from "@/lib/constants/locations";
+import {
+  DEFAULT_LOCALE,
+  localizeCountryName,
+  type Locale,
+} from "@/lib/i18n/config";
+import { getMessages } from "@/lib/i18n/messages";
 
 interface PhoneFieldGroupProps {
   phoneCode: string;
@@ -21,6 +27,7 @@ interface PhoneFieldGroupProps {
     whatsappCode?: string;
     whatsappNumber?: string;
   };
+  locale?: Locale;
 }
 
 export function PhoneFieldGroup({
@@ -35,6 +42,7 @@ export function PhoneFieldGroup({
   onWhatsappCodeChange,
   onWhatsappNumberChange,
   errors,
+  locale = DEFAULT_LOCALE,
 }: PhoneFieldGroupProps) {
   const phoneCodeId = useId();
   const phoneInputId = useId();
@@ -42,6 +50,7 @@ export function PhoneFieldGroup({
   const waCodeId = useId();
   const waInputId = useId();
   const codeListId = useId();
+  const t = getMessages(locale).phoneFieldGroup;
 
   return (
     <div className="space-y-4">
@@ -50,12 +59,12 @@ export function PhoneFieldGroup({
           htmlFor={phoneInputId}
           className="block text-sm font-medium text-ink"
         >
-          Phone number (with country calling code)
+          {t.phoneLabel}
         </label>
         <div className="mt-1.5 flex gap-2">
           <div className="w-28 shrink-0 sm:w-32">
             <label htmlFor={phoneCodeId} className="sr-only">
-              Phone country calling code
+              {t.phoneCallingCodeAria}
             </label>
             <input
               id={phoneCodeId}
@@ -65,7 +74,7 @@ export function PhoneFieldGroup({
               onChange={(e) => onPhoneCodeChange(e.target.value)}
               placeholder="+86"
               required
-              aria-label="Phone country calling code"
+              aria-label={t.phoneCallingCodeAria}
               aria-invalid={Boolean(errors?.phoneCode)}
               className={fieldClass({
                 hasError: Boolean(errors?.phoneCode),
@@ -85,10 +94,7 @@ export function PhoneFieldGroup({
             className={`flex-1 ${fieldClass({ hasError: Boolean(errors?.phoneNumber), tabular: true })}`}
           />
         </div>
-        <p className="mt-1 text-xs text-ink-subtle">
-          Examples: +86 for China, +1 for US/Canada, +44 for UK, +33 for France,
-          +212 for Morocco.
-        </p>
+        <p className="mt-1 text-xs text-ink-subtle">{t.phoneExamples}</p>
         <FieldError message={errors?.phoneCode} />
         <FieldError message={errors?.phoneNumber} />
       </div>
@@ -99,7 +105,7 @@ export function PhoneFieldGroup({
             htmlFor={waInputId}
             className="block text-sm font-medium text-ink"
           >
-            WhatsApp number (with country calling code)
+            {t.whatsappLabel}
           </label>
           <label
             htmlFor={waSameId}
@@ -112,14 +118,14 @@ export function PhoneFieldGroup({
               onChange={(e) => onWhatsappSameChange(e.target.checked)}
               className="h-4 w-4 rounded border-border-strong accent-[#AC402A]"
             />
-            Same as phone number
+            {t.sameAsPhone}
           </label>
         </div>
 
         <div className="mt-1.5 flex gap-2">
           <div className="w-28 shrink-0 sm:w-32">
             <label htmlFor={waCodeId} className="sr-only">
-              WhatsApp country calling code
+              {t.whatsappCallingCodeAria}
             </label>
             <input
               id={waCodeId}
@@ -130,7 +136,7 @@ export function PhoneFieldGroup({
               disabled={whatsappSameAsPhone}
               placeholder="+86"
               required={!whatsappSameAsPhone}
-              aria-label="WhatsApp country calling code"
+              aria-label={t.whatsappCallingCodeAria}
               aria-invalid={Boolean(errors?.whatsappCode)}
               className={fieldClass({
                 hasError: Boolean(errors?.whatsappCode),
@@ -156,11 +162,14 @@ export function PhoneFieldGroup({
       </div>
 
       <datalist id={codeListId}>
-        {CALLING_CODES.map((c) => (
-          <option key={`${c.value}-${c.country}`} value={c.value}>
-            {c.label}
-          </option>
-        ))}
+        {COUNTRIES.map((c) => {
+          const localizedName = localizeCountryName(c.code, c.name, locale);
+          return (
+            <option key={`${c.callingCode}-${c.code}`} value={c.callingCode}>
+              {`${c.callingCode} (${localizedName})`}
+            </option>
+          );
+        })}
       </datalist>
     </div>
   );
